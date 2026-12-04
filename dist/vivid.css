@@ -1,0 +1,513 @@
+/* ==========================================================================
+   PULSECLIENT — VIVID LAYER
+   Extra life on top of the existing motion stack: per-section accent hues,
+   breathing hero light, shimmering labels, travelling dividers and
+   living micro-motion. Purely additive and motion-safe.
+   ========================================================================== */
+
+:root {
+  --vv-ease: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* --------------------------------------------------------------------------
+   1. SCROLL PROGRESS — gradient rail with a travelling spark
+   -------------------------------------------------------------------------- */
+.px-progress {
+  height: 3px;
+  background: linear-gradient(90deg, #7c3aed, #a855f7 30%, #e879f9 55%, #22d3ee 85%, #34d399 100%) !important;
+  background-size: 200% 100% !important;
+  animation: vv-progress-hue 7s linear infinite;
+  border-radius: 0 99px 99px 0;
+  box-shadow:
+    0 0 20px rgba(168, 85, 247, 0.85),
+    0 0 8px rgba(34, 211, 238, 0.6);
+}
+
+.px-progress::after {
+  content: "";
+  position: absolute;
+  right: -2px;
+  top: 50%;
+  width: 7px;
+  height: 7px;
+  margin-top: -3.5px;
+  border-radius: 50%;
+  background: #e0f2fe;
+  box-shadow:
+    0 0 10px rgba(224, 242, 254, 0.95),
+    0 0 22px rgba(34, 211, 238, 0.85);
+}
+
+/* --------------------------------------------------------------------------
+   2. SECTION DIVIDERS — a single light band that travels across
+   -------------------------------------------------------------------------- */
+.px-section::before {
+  height: 1.5px;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(168, 85, 247, 0.12) 22%,
+    rgba(232, 121, 249, 0.7) 48%,
+    rgba(34, 211, 238, 0.6) 68%,
+    transparent 100%
+  );
+  background-size: 46% 100%;
+  background-repeat: no-repeat;
+  opacity: 0.85;
+  animation: vv-beam 9s linear infinite;
+}
+
+@keyframes vv-beam {
+  from { background-position: -50% 0; }
+  to   { background-position: 150% 0; }
+}
+
+/* --------------------------------------------------------------------------
+   3. HEADINGS — accent rule that draws itself when the heading lands
+   -------------------------------------------------------------------------- */
+.px-h2 {
+  position: relative;
+}
+
+.px-h2::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: -15px;
+  width: 66px;
+  height: 2px;
+  border-radius: 99px;
+  background: linear-gradient(90deg, rgba(168, 85, 247, 0.2), #c084fc 35%, #22d3ee 75%, rgba(34, 211, 238, 0.15));
+  transform: translateX(-50%) scaleX(0);
+  transform-origin: center;
+  opacity: 0.9;
+  transition: transform 1s var(--vv-ease) 0.2s;
+}
+
+.px-h2.is-in::after {
+  transform: translateX(-50%) scaleX(1);
+}
+
+.px-h2:hover::after {
+  width: 116px;
+  transition: width 0.5s var(--vv-ease), transform 1s var(--vv-ease);
+}
+
+/* --------------------------------------------------------------------------
+   4. HERO — cursor-lit atmosphere + breathing halo behind the HUD
+   -------------------------------------------------------------------------- */
+.px-hero::after {
+  content: "";
+  display: block;
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: radial-gradient(
+    620px circle at var(--vv-hx, 68%) var(--vv-hy, 22%),
+    rgba(168, 85, 247, 0.17),
+    rgba(34, 211, 238, 0.07) 44%,
+    transparent 70%
+  );
+  opacity: 0;
+  transition: opacity 0.6s ease;
+}
+
+.px-hero:hover::after {
+  opacity: 1;
+}
+
+.px-hero-visual::before {
+  animation: vv-breathe 10s ease-in-out infinite;
+}
+
+@keyframes vv-breathe {
+  0%, 100% { opacity: 0.82; transform: scale(1); }
+  50%      { opacity: 1;    transform: scale(1.06); }
+}
+
+.px-hero-visual::after {
+  content: "";
+  position: absolute;
+  inset: -12%;
+  z-index: 3;
+  pointer-events: none;
+  background: radial-gradient(
+    250px circle at var(--vv-vx, 50%) var(--vv-vy, 40%),
+    rgba(192, 132, 252, 0.2),
+    transparent 68%
+  );
+  opacity: 0;
+  transition: opacity 0.45s ease;
+}
+
+.px-hero-visual:hover::after {
+  opacity: 1;
+}
+
+/* eyebrow badge gets a slow light sweep */
+.px-eyebrow {
+  position: relative;
+  overflow: hidden;
+}
+
+.px-eyebrow::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(110deg, transparent 32%, rgba(255, 255, 255, 0.3) 50%, transparent 68%);
+  transform: translateX(-140%);
+  animation: vv-eyebrow 7s ease-in-out infinite;
+}
+
+@keyframes vv-eyebrow {
+  0%, 62% { transform: translateX(-140%); }
+  88%, 100% { transform: translateX(140%); }
+}
+
+/* primary CTAs carry a travelling light on their border */
+.px-hero-cta .px-btn:not(.px-btn-ghost)::after,
+.px-free-actions .px-btn:not(.px-btn-ghost)::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  border-radius: inherit;
+  padding: 1px;
+  pointer-events: none;
+  background: linear-gradient(
+    115deg,
+    transparent 18%,
+    rgba(168, 85, 247, 0.95) 38%,
+    rgba(232, 121, 249, 0.85) 50%,
+    rgba(34, 211, 238, 0.95) 62%,
+    transparent 82%
+  );
+  background-size: 300% 100%;
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  opacity: 0.8;
+  animation: vv-cta-ring 5.5s linear infinite;
+}
+
+@keyframes vv-progress-hue {
+  to { background-position: 200% 0; }
+}
+
+@keyframes vv-cta-ring {
+  from { background-position: 120% 0; }
+  to   { background-position: -180% 0; }
+}
+
+/* --------------------------------------------------------------------------
+   5. BENTO — every card owns an accent hue
+   -------------------------------------------------------------------------- */
+.px-bento > .px-card:nth-child(1) { --vv-a: 168, 85, 247; }
+.px-bento > .px-card:nth-child(2) { --vv-a: 34, 211, 238; }
+.px-bento > .px-card:nth-child(3) { --vv-a: 52, 211, 153; }
+.px-bento > .px-card:nth-child(4) { --vv-a: 232, 121, 249; }
+.px-bento > .px-card:nth-child(5) { --vv-a: 251, 191, 36; }
+
+.px-card {
+  --vv-a: 168, 85, 247;
+}
+
+.px-card::before {
+  background: radial-gradient(
+    circle,
+    rgba(var(--vv-a), 0.2),
+    rgba(var(--vv-a), 0.06) 46%,
+    transparent 70%
+  );
+}
+
+.px-card:hover {
+  border-color: rgba(var(--vv-a), 0.42);
+  box-shadow:
+    0 32px 78px -42px rgba(var(--vv-a), 0.68),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+
+.px-card-ic {
+  color: rgb(var(--vv-a));
+  border-color: rgba(var(--vv-a), 0.4);
+  background: linear-gradient(150deg, rgba(var(--vv-a), 0.24), rgba(var(--vv-a), 0.07));
+  box-shadow: 0 14px 30px -18px rgba(var(--vv-a), 0.95);
+  transition: transform 0.45s var(--vv-ease), box-shadow 0.45s, border-color 0.35s;
+}
+
+.px-card:hover .px-card-ic {
+  box-shadow: 0 18px 38px -16px rgba(var(--vv-a), 0.95);
+}
+
+.px-card-ic svg {
+  animation: vv-float 7s ease-in-out infinite;
+}
+
+.px-bento > .px-card:nth-child(2) .px-card-ic svg { animation-delay: -1.8s; }
+.px-bento > .px-card:nth-child(3) .px-card-ic svg { animation-delay: -3.4s; }
+.px-bento > .px-card:nth-child(4) .px-card-ic svg { animation-delay: -5.1s; }
+.px-bento > .px-card:nth-child(5) .px-card-ic svg { animation-delay: -2.6s; }
+
+@keyframes vv-float {
+  0%, 100% { translate: 0 0; }
+  50%      { translate: 0 -3px; }
+}
+
+.px-card-tag {
+  color: rgb(var(--vv-a));
+  border-color: rgba(var(--vv-a), 0.35);
+  background: rgba(var(--vv-a), 0.1);
+}
+
+.px-card-index {
+  background-image: linear-gradient(
+    100deg,
+    rgba(132, 144, 168, 1) 0%,
+    rgba(132, 144, 168, 1) 40%,
+    rgba(255, 255, 255, 0.92) 50%,
+    rgba(132, 144, 168, 1) 60%,
+    rgba(132, 144, 168, 1) 100%
+  );
+  background-size: 220% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: vv-shimmer 8s ease-in-out infinite;
+}
+
+@keyframes vv-shimmer {
+  0%, 55% { background-position: 130% 0; }
+  100%    { background-position: -130% 0; }
+}
+
+/* the wide performance card's radar breathes with the accent */
+.px-card.wide:hover .px-crosshair {
+  border-color: rgba(var(--vv-a), 0.55);
+  box-shadow: 0 0 66px -10px rgba(var(--vv-a), 0.6);
+}
+
+/* --------------------------------------------------------------------------
+   6. STATS — per-stat glow + underline that answers the cursor
+   -------------------------------------------------------------------------- */
+.px-stat:nth-child(1) { --vv-a: 168, 85, 247; }
+.px-stat:nth-child(2) { --vv-a: 34, 211, 238; }
+.px-stat:nth-child(3) { --vv-a: 232, 121, 249; }
+.px-stat:nth-child(4) { --vv-a: 52, 211, 153; }
+
+.px-stat b {
+  animation: vv-stat-glow 5.5s ease-in-out infinite;
+}
+
+.px-stat:nth-child(2) b { animation-delay: -1.4s; }
+.px-stat:nth-child(3) b { animation-delay: -2.8s; }
+.px-stat:nth-child(4) b { animation-delay: -4.1s; }
+
+@keyframes vv-stat-glow {
+  0%, 100% { text-shadow: 0 0 18px rgba(var(--vv-a), 0.18); }
+  50%      { text-shadow: 0 0 30px rgba(var(--vv-a), 0.55); }
+}
+
+.px-stat::after {
+  content: "";
+  position: absolute;
+  left: 16%;
+  right: 16%;
+  bottom: 0;
+  height: 1.5px;
+  border-radius: 99px;
+  background: linear-gradient(90deg, transparent, rgba(var(--vv-a), 0.85), transparent);
+  opacity: 0;
+  transform: scaleX(0.25);
+  transition: opacity 0.35s, transform 0.45s var(--vv-ease);
+}
+
+.px-stat:hover::after {
+  opacity: 1;
+  transform: scaleX(1);
+}
+
+/* --------------------------------------------------------------------------
+   7. STEPS — accent rings that keep turning
+   -------------------------------------------------------------------------- */
+.px-steps > .px-step:nth-child(1) { --vv-a: 168, 85, 247; }
+.px-steps > .px-step:nth-child(2) { --vv-a: 34, 211, 238; }
+.px-steps > .px-step:nth-child(3) { --vv-a: 52, 211, 153; }
+
+.px-step {
+  --vv-a: 168, 85, 247;
+}
+
+.px-step:hover {
+  border-color: rgba(var(--vv-a), 0.42);
+  box-shadow: 0 26px 58px -36px rgba(var(--vv-a), 0.7);
+}
+
+.px-step-num {
+  position: relative;
+  color: #f3f5ff;
+  border-color: rgba(var(--vv-a), 0.5);
+  background: rgba(var(--vv-a), 0.14);
+  box-shadow: 0 0 22px -8px rgba(var(--vv-a), 0.9);
+}
+
+.px-step-num::after {
+  content: "";
+  position: absolute;
+  inset: -6px;
+  border-radius: 50%;
+  border: 1px dashed rgba(var(--vv-a), 0.45);
+  animation: vv-spin 18s linear infinite;
+}
+
+@keyframes vv-spin {
+  to { transform: rotate(360deg); }
+}
+
+.px-step .px-step-ic {
+  color: rgb(var(--vv-a));
+  transition: transform 0.45s var(--vv-ease), color 0.35s;
+}
+
+.px-step:hover .px-step-ic {
+  transform: translateY(-3px) rotate(-8deg) scale(1.08);
+}
+
+/* --------------------------------------------------------------------------
+   8. FAQ — living edge on the open answer
+   -------------------------------------------------------------------------- */
+.px-faq .faq-item {
+  position: relative;
+  overflow: hidden;
+}
+
+.px-faq .faq-item::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 16%;
+  bottom: 16%;
+  width: 2px;
+  border-radius: 99px;
+  background: linear-gradient(180deg, #a855f7, #e879f9 50%, #22d3ee);
+  opacity: 0;
+  transform: scaleY(0.25);
+  transform-origin: center;
+  transition: opacity 0.4s, transform 0.45s var(--vv-ease);
+}
+
+.px-faq .faq-item:hover::before {
+  opacity: 0.55;
+  transform: scaleY(0.65);
+}
+
+.px-faq .faq-item.active::before {
+  opacity: 1;
+  transform: scaleY(1);
+  animation: vv-faq-pulse 3.8s ease-in-out infinite;
+}
+
+@keyframes vv-faq-pulse {
+  0%, 100% { opacity: 0.75; }
+  50%      { opacity: 1; }
+}
+
+.px-faq .faq-item.active {
+  box-shadow: 0 26px 64px -44px rgba(168, 85, 247, 0.85) !important;
+}
+
+.px-faq .faq-item.active .faq-toggle-icon {
+  box-shadow: 0 0 22px -4px rgba(168, 85, 247, 0.8);
+}
+
+/* --------------------------------------------------------------------------
+   9. TEAM + FOOTER — small living details
+   -------------------------------------------------------------------------- */
+.px-team-avatars img {
+  animation: vv-avatar-float 6.5s ease-in-out infinite;
+}
+
+.px-team-avatars img:nth-child(2) { animation-delay: -2.1s; }
+.px-team-avatars img:nth-child(3) { animation-delay: -4.2s; }
+
+@keyframes vv-avatar-float {
+  0%, 100% { translate: 0 0; }
+  50%      { translate: 0 -3.5px; }
+}
+
+.footer::before {
+  height: 2px;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(168, 85, 247, 0.7) 28%,
+    rgba(232, 121, 249, 0.55) 48%,
+    rgba(34, 211, 238, 0.65) 68%,
+    transparent 100%
+  );
+  background-size: 46% 100%;
+  background-repeat: no-repeat;
+  animation: vv-beam 12s linear infinite;
+}
+
+.px-footer-social a:hover {
+  box-shadow: 0 0 22px -4px rgba(168, 85, 247, 0.75);
+}
+
+/* --------------------------------------------------------------------------
+   10. PERFORMANCE + ACCESSIBILITY
+   -------------------------------------------------------------------------- */
+@media (max-width: 860px) {
+  .px-hero::after,
+  .px-hero-visual::after {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .px-progress::after,
+  .px-progress,
+  .px-eyebrow::after,
+  .px-hero-cta .px-btn::after,
+  .px-free-actions .px-btn::after { display: none !important; }
+
+  .px-section::before,
+  .footer::before,
+  .px-hero-visual::before,
+  .px-card-ic svg,
+  .px-card-index,
+  .px-stat b,
+  .px-step-num::after,
+  .px-faq .faq-item.active::before,
+  .px-team-avatars img {
+    animation: none !important;
+  }
+
+  .px-h2::after {
+    transform: translateX(-50%) scaleX(1);
+    transition: none !important;
+  }
+}
+
+html.px-perf .px-hero::after,
+html.px-perf .px-hero-visual::after,
+html.px-perf .px-eyebrow::after,
+html.px-perf .px-progress::after {
+  display: none !important;
+}
+
+html.px-perf .px-section::before,
+html.px-perf .footer::before,
+html.px-perf .px-hero-visual::before,
+html.px-perf .px-card-ic svg,
+html.px-perf .px-card-index,
+html.px-perf .px-stat b,
+html.px-perf .px-step-num::after,
+html.px-perf .px-faq .faq-item.active::before,
+html.px-perf .px-team-avatars img,
+html.px-perf .px-hero-cta .px-btn::after,
+html.px-perf .px-free-actions .px-btn::after {
+  animation: none !important;
+}
