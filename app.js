@@ -767,22 +767,15 @@ async function pulseApiFetch(urlOrPath, options = {}) {
 
 
         const primaryUrl = `${PULSE_API_PRIMARY}${path}`;
-
-
-
         const controller = new AbortController();
-
-
-
         const timeoutMs = options.timeout || 6000;
-
-
-
         const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
-
-
-
-        const res = await fetch(primaryUrl, { ...options, signal: controller.signal });
+        const reqHeaders = new Headers(options.headers || {});
+        if (!reqHeaders.has('Authorization') && typeof getPulseAuthBearer === 'function') {
+            const tok = getPulseAuthBearer();
+            if (tok) reqHeaders.set('Authorization', `Bearer ${tok}`);
+        }
+        const res = await fetch(primaryUrl, { ...options, headers: reqHeaders, signal: controller.signal });
 
 
 
@@ -882,23 +875,23 @@ async function pulseApiFetch(urlOrPath, options = {}) {
 
 
 
-// Initialize Supabase Client
+// Initialize Pulse D1 API & Auth Client
 
+const supabaseUrl = "https://api.pulseclient.xyz";
 
-
-const supabaseUrl = "https://qxyggegnnxdsgjcutsrl.supabase.co";
-
-
-
-const supabaseKey = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InF4eWdnZWdubnhkc2dqY3V0c3JsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzk1MzQ0ODIsImV4cCI6MjA5NTExMDQ4Mn0.mKywX8VuzrSJs8cijweg2jdKboYupE2GZUWX_LY9CMg";
-
-
-
-
-
-
+const supabaseKey = "pulse-public-anon-v1";
 
 const supabaseClient = window.supabase.createClient(supabaseUrl, supabaseKey);
+
+function getPulseAuthBearer() {
+    try {
+        if (typeof supabaseClient !== 'undefined' && supabaseClient && typeof supabaseClient.getAccessToken === 'function') {
+            const tok = supabaseClient.getAccessToken();
+            if (tok) return tok;
+        }
+    } catch (_) {}
+    return supabaseKey;
+}
 
 // Cached licenses for the device-slot / HWID widgets.
 let userLicenses = [];
@@ -8012,7 +8005,7 @@ async function fetchAllLicenses() {
 
 
 
-                "Authorization": `Bearer ${supabaseKey}`,
+                "Authorization": `Bearer ${getPulseAuthBearer()}`,
 
 
 
@@ -8161,7 +8154,7 @@ async function fetchActiveSessions() {
 
 
 
-            fetch(`${supabaseUrl}/rest/v1/client_sessions?select=*&order=last_heartbeat.desc&limit=100`, {
+            fetch(`${supabaseUrl}/rest/v1/client_sessions?select=id,license_key,mc_username,hwid,ip_address,country,os_name,started_at,last_heartbeat,duration_minutes&order=last_heartbeat.desc&limit=100`, {
 
 
 
@@ -8173,7 +8166,7 @@ async function fetchActiveSessions() {
 
 
 
-                    "Authorization": `Bearer ${supabaseKey}`,
+                    "Authorization": `Bearer ${getPulseAuthBearer()}`,
 
 
 
@@ -16751,7 +16744,7 @@ async function toggleAdminLicenseMedia(key) {
 
 
 
-                'Authorization': `Bearer ${supabaseKey}`,
+                'Authorization': `Bearer ${getPulseAuthBearer()}`,
 
 
 
@@ -17683,7 +17676,7 @@ async function createLicenseFromAdmin(e) {
 
 
 
-                "Authorization": `Bearer ${supabaseKey}`,
+                "Authorization": `Bearer ${getPulseAuthBearer()}`,
 
 
 
@@ -18103,7 +18096,7 @@ async function revokeLicense(key) {
 
 
 
-                "Authorization": `Bearer ${supabaseKey}`,
+                "Authorization": `Bearer ${getPulseAuthBearer()}`,
 
 
 
@@ -18247,7 +18240,7 @@ async function activateLicense(key) {
 
 
 
-                "Authorization": `Bearer ${supabaseKey}`,
+                "Authorization": `Bearer ${getPulseAuthBearer()}`,
 
 
 
@@ -18419,7 +18412,7 @@ async function deleteLicensePermanently(key) {
 
 
 
-                    "Authorization": `Bearer ${supabaseKey}`
+                    "Authorization": `Bearer ${getPulseAuthBearer()}`
 
 
 
@@ -18467,7 +18460,7 @@ async function deleteLicensePermanently(key) {
 
 
 
-                "Authorization": `Bearer ${supabaseKey}`,
+                "Authorization": `Bearer ${getPulseAuthBearer()}`,
 
 
 
@@ -18779,7 +18772,7 @@ async function resetLicenseHwid(key) {
 
 
 
-                "Authorization": `Bearer ${supabaseKey}`,
+                "Authorization": `Bearer ${getPulseAuthBearer()}`,
 
 
 
@@ -20123,7 +20116,7 @@ function showLicenseDetails(key) {
 
 
 
-                            headers: { "apikey": supabaseKey, "Authorization": `Bearer ${supabaseKey}` }
+                            headers: { "apikey": supabaseKey, "Authorization": `Bearer ${getPulseAuthBearer()}` }
 
 
 
@@ -20191,7 +20184,7 @@ function showLicenseDetails(key) {
 
 
 
-                            headers: { "apikey": supabaseKey, "Authorization": `Bearer ${supabaseKey}` }
+                            headers: { "apikey": supabaseKey, "Authorization": `Bearer ${getPulseAuthBearer()}` }
 
 
 
@@ -21114,7 +21107,7 @@ async function fetchProfilesForAdmin() {
 
 
 
-                "Authorization": `Bearer ${supabaseKey}`,
+                "Authorization": `Bearer ${getPulseAuthBearer()}`,
 
 
 
@@ -22708,59 +22701,31 @@ function onLanguageChanged() {
 
 
 
-// Auto-refresh active sessions, telemetry, and crash reports every 10 seconds
-
-
-
+// Auto-refresh active sessions, telemetry, and crash reports every 30s ONLY when visible on sessions/crashes tab
 setInterval(() => {
-
-
-
+    if (document.hidden) return;
     if (typeof isAdmin === "function" && isAdmin() && currentUser) {
-
-
-
-        fetchActiveSessions();
-
-
-
-        fetchAdminCrashReports();
-
-
-
+        const sessPanel = document.getElementById('admin-subpanel-sessions');
+        const crashPanel = document.getElementById('admin-subpanel-crashes');
+        if (sessPanel && !sessPanel.classList.contains('hidden')) {
+            fetchActiveSessions();
+        }
+        if (crashPanel && !crashPanel.classList.contains('hidden')) {
+            fetchAdminCrashReports();
+        }
     }
+}, 30000);
 
-
-
-}, 10000);
-
-
-
-
-
-
-
-// Auto-refresh live support tickets every 2.5 seconds for instant two-way communication
-
-
-
+// Auto-refresh live support tickets every 15s ONLY when support tab is visible
 setInterval(() => {
-
-
-
+    if (document.hidden) return;
     if (typeof isAdmin === "function" && isAdmin() && currentUser) {
-
-
-
-        fetchAdminSupportTickets();
-
-
-
+        const supPanel = document.getElementById('admin-subpanel-support');
+        if (supPanel && !supPanel.classList.contains('hidden')) {
+            fetchAdminSupportTickets();
+        }
     }
-
-
-
-}, 2500);
+}, 15000);
 
 
 
@@ -30142,11 +30107,10 @@ function initLicenseAlertListener() {
 
 
 
-    // 2. Poll every 12 seconds for tabs that are active
-
-
-
-    setInterval(pollLiveLicenseAlerts, 12000);
+    // 2. Poll every 60 seconds when tab is visible
+    setInterval(() => {
+        if (!document.hidden) pollLiveLicenseAlerts();
+    }, 60000);
 
 
 

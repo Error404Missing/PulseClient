@@ -2,8 +2,8 @@
 // PULSE SENTINEL // AUDIT & SURVEILLANCE CONTROLLER (LOGS.JS)
 // ==============================================================================
 
-const SUPABASE_URL = "https://qxyggegnnxdsgjcutsrl.supabase.co";
-const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InF4eWdnZWdubnhkc2dqY3V0c3JsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzk1MzQ0ODIsImV4cCI6MjA5NTExMDQ4Mn0.mKywX8VuzrSJs8cijweg2jdKboYupE2GZUWX_LY9CMg";
+const SUPABASE_URL = "https://api.pulseclient.xyz";
+const SUPABASE_ANON_KEY = "pulse-public-anon-v1";
 
 const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
