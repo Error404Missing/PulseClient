@@ -8174,11 +8174,7 @@ async function fetchActiveSessions() {
 
 
 
-                    "Content-Type": "application/json",
-
-
-
-                    "Cache-Control": "no-cache, no-store"
+                    "Content-Type": "application/json"
 
 
 
@@ -8386,7 +8382,8 @@ function renderActiveSessions(sessions) {
 
 
 
-        if (adminSessionsCount) adminSessionsCount.textContent = '0';
+        const liveSessionsCountEl = document.getElementById('admin-sessions-count');
+        if (liveSessionsCountEl) liveSessionsCountEl.textContent = '0';
 
 
 
@@ -8530,7 +8527,7 @@ function renderActiveSessions(sessions) {
 
 
 
-    // Prepare sessions with online status (120 seconds threshold, with tolerance for network jitter)
+    // Prepare sessions with online status (210 seconds threshold to exceed 75s heartbeat throttle + network jitter)
 
 
 
@@ -8546,7 +8543,7 @@ function renderActiveSessions(sessions) {
 
 
 
-        const isOnline = diffMs >= -30000 && diffMs < 120 * 1000;
+        const isOnline = diffMs >= -60000 && diffMs < 210 * 1000;
 
 
 
@@ -9150,7 +9147,8 @@ function renderActiveSessions(sessions) {
 
 
 
-    if (adminSessionsCount) adminSessionsCount.textContent = onlineCount.toString();
+    const liveSessionsCountEl = document.getElementById('admin-sessions-count');
+    if (liveSessionsCountEl) liveSessionsCountEl.textContent = onlineCount.toString();
 
 
 
@@ -16352,7 +16350,8 @@ function renderAdminLicenses(licenses) {
 
 
 
-    adminTotalCount.textContent = licenses.length;
+    const liveTotalCountEl = document.getElementById('admin-total-count');
+    if (liveTotalCountEl) liveTotalCountEl.textContent = licenses.length;
 
 
 
@@ -22579,6 +22578,11 @@ function updateAdminKpiStats() {
 
     }
 
+    const liveSessCntEl = document.getElementById('admin-sessions-count');
+    if (liveSessCntEl) {
+        liveSessCntEl.textContent = activeOnlineUsersCount.toString();
+    }
+
 
 
     if (licensesEl && adminLicenses && adminLicenses.length > 0) {
@@ -22650,6 +22654,7 @@ function onLanguageChanged() {
 
 
             renderAdminLicenses(adminLicenses);
+            updateAdminKpiStats();
 
 
 
@@ -22705,13 +22710,14 @@ function onLanguageChanged() {
 
 
 
-// Auto-refresh active sessions, telemetry, and crash reports every 30s ONLY when visible on sessions/crashes tab
+// Auto-refresh active sessions, telemetry, and crash reports every 30s when Admin Panel is visible in foreground
 setInterval(() => {
     if (document.hidden) return;
     if (typeof isAdmin === "function" && isAdmin() && currentUser) {
+        const adminTab = document.getElementById('tab-content-admin');
         const sessPanel = document.getElementById('admin-subpanel-sessions');
         const crashPanel = document.getElementById('admin-subpanel-crashes');
-        if (sessPanel && !sessPanel.classList.contains('hidden')) {
+        if ((adminTab && !adminTab.classList.contains('hidden')) || (sessPanel && !sessPanel.classList.contains('hidden'))) {
             fetchActiveSessions();
         }
         if (crashPanel && !crashPanel.classList.contains('hidden')) {
