@@ -566,6 +566,7 @@ function setupAutoRefresh() {
     const ms = parseInt(autoRefreshSelect.value, 10);
     if (ms > 0) {
         refreshIntervalTimer = setInterval(() => {
+            if (document.hidden) return;
             fetchAuditLogs();
             fetchAuditStats();
         }, ms);

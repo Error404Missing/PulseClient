@@ -5247,11 +5247,12 @@ async function fetchUserLicenses() {
 
 
 
-    const metadata = currentUser.user_metadata;
+    const metadata = currentUser.user_metadata || {};
 
 
 
     const username = metadata.user_name || metadata.custom_claims?.username || metadata.full_name || metadata.name;
+    const discordId = currentUser.discord_id || metadata.provider_id || metadata.sub || '';
 
 
 
@@ -5263,23 +5264,26 @@ async function fetchUserLicenses() {
 
 
 
-        // Query licenses matching "Buyer: <username>" in the note column
-
-
-
-        const { data, error } = await supabaseClient
-
-
-
-            .from('licenses')
-
-
-
-            .select('*')
-
-
-
-            .like('note', `%Buyer: ${username}%`);
+        // Query licenses using two indexed lookups (discord_id + case-insensitive buyer_username) to avoid OR full-table scans
+        const queries = [];
+        if (discordId) {
+            queries.push(supabaseClient.from('licenses').select('*').eq('discord_id', discordId));
+        }
+        if (username) {
+            queries.push(supabaseClient.from('licenses').select('*').eq('buyer_username', username));
+        }
+        const results = await Promise.all(queries);
+        const mergedMap = new Map();
+        let error = null;
+        for (const r of results) {
+            if (r.error && !error) error = r.error;
+            if (Array.isArray(r.data)) {
+                for (const item of r.data) {
+                    if (item && item.id) mergedMap.set(item.id, item);
+                }
+            }
+        }
+        const data = Array.from(mergedMap.values());
 
 
 
@@ -29924,243 +29928,6 @@ function copyUserPopupKey() {
 
 
 window.copyUserPopupKey = copyUserPopupKey;
-
-
-
-
-
-
-
-// Background poller for live active tabs
-
-
-
-async function pollLiveLicenseAlerts() {
-
-
-
-    try {
-
-
-
-        const username = getCurrentUsernameForAlert();
-
-
-
-        if (!username || typeof supabaseClient === 'undefined') return;
-
-
-
-
-
-
-
-        const { data: userLics, error } = await supabaseClient
-
-
-
-            .from('licenses')
-
-
-
-            .select('*')
-
-
-
-            .like('note', `%Buyer: ${username}%`)
-
-
-
-            .order('id', { ascending: false })
-
-
-
-            .limit(1);
-
-
-
-    } catch (_) {
-
-
-
-        // silent polling catch
-
-
-
-    }
-
-
-
-}
-
-
-
-window.pollLiveLicenseAlerts = pollLiveLicenseAlerts;
-
-
-
-
-
-
-
-// Initialize Realtime & Poller
-
-
-
-function initLicenseAlertListener() {
-
-
-
-    // 1. Supabase Realtime WebSocket listener
-
-
-
-    try {
-
-
-
-        if (typeof supabaseClient !== 'undefined' && typeof supabaseClient.channel === 'function') {
-
-
-
-            supabaseClient
-
-
-
-                .channel('realtime:pulse_license_live_alerts')
-
-
-
-                .on('postgres_changes', {
-
-
-
-                    event: 'INSERT',
-
-
-
-                    schema: 'public',
-
-
-
-                    table: 'licenses'
-
-
-
-                }, (payload) => {
-
-
-
-                    if (payload && payload.new) {
-
-
-
-                        const newLic = payload.new;
-
-
-
-                        const username = getCurrentUsernameForAlert();
-
-
-
-                        if (username && newLic.note && newLic.note.includes(`Buyer: ${username}`)) {
-
-
-
-                            showLicenseActivatedModal(newLic);
-
-
-
-                        }
-
-
-
-                    }
-
-
-
-                })
-
-
-
-                .subscribe();
-
-
-
-        }
-
-
-
-    } catch (rtErr) {
-
-
-
-        console.warn("[LiveAlerts] Realtime subscription init notice:", rtErr);
-
-
-
-    }
-
-
-
-
-
-
-
-    // 2. Poll every 60 seconds when tab is visible
-    setInterval(() => {
-        if (!document.hidden) pollLiveLicenseAlerts();
-    }, 60000);
-
-
-
-
-
-
-
-    // 3. Initial check after boot
-
-
-
-    setTimeout(pollLiveLicenseAlerts, 2000);
-
-
-
-}
-
-
-
-
-
-
-
-if (document.readyState === 'loading') {
-
-
-
-    document.addEventListener('DOMContentLoaded', initLicenseAlertListener);
-
-
-
-} else {
-
-
-
-    initLicenseAlertListener();
-
-
-
-}
-
-
-
-
-
-
-
-
-
-
 
 const removedAdminDiscordIds = new Set();
 window.removedAdminDiscordIds = removedAdminDiscordIds;
