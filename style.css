@@ -2425,6 +2425,31 @@ h3 {
     cursor: pointer;
 }
 
+/* Native dropdown popups are painted by the OS, so they ignore the dark page
+   theme and render white-on-white on light Windows/macOS themes. Force a dark
+   color scheme and explicit option colours for every select (admin license
+   form, license filters, player pickers). */
+select {
+    color-scheme: dark;
+}
+
+select option,
+select optgroup {
+    background-color: #0c0e16;
+    color: #e8ecf6;
+}
+
+select option:checked,
+select option:hover,
+select option:focus {
+    background-color: #7c3aed;
+    color: #ffffff;
+}
+
+select option:disabled {
+    color: #6b7280;
+}
+
 .admin-form .form-group input:focus,
 .admin-form .form-group select:focus {
     border-color: var(--accent);
