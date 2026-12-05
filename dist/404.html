@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>404 — Page not found · PulseClient</title>
+<meta name="robots" content="noindex, follow">
+<meta name="theme-color" content="#04050b">
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="/legal.css?v=a36858effe">
+<link rel="stylesheet" href="/vivid.css?v=d50c53eddd">
+<style>
+  .nf-wrap {
+    display: grid;
+    place-items: center;
+    padding: clamp(40px, 8vh, 88px) 20px clamp(48px, 8vh, 96px);
+    min-height: calc(100vh - 132px);
+  }
+  .nf {
+    position: relative;
+    width: 100%;
+    max-width: 640px;
+    text-align: center;
+    isolation: isolate;
+  }
+  /* oversized ghost 404 behind the card */
+  .nf::before {
+    content: "404";
+    position: absolute;
+    z-index: -1;
+    top: -0.34em;
+    left: 50%;
+    transform: translateX(-50%);
+    font: 800 clamp(150px, 30vw, 260px)/1 var(--lg-font);
+    letter-spacing: -0.05em;
+    color: transparent;
+    -webkit-text-stroke: 1px rgba(255, 255, 255, 0.055);
+    pointer-events: none;
+    user-select: none;
+  }
+
+  .nf-status {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 13px 6px 10px;
+    border-radius: 999px;
+    border: 1px solid rgba(168, 85, 247, 0.35);
+    background: rgba(168, 85, 247, 0.12);
+    color: #e9d5ff;
+    font: 600 11px/1 var(--lg-mono);
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+  }
+  .nf-status .dot {
+    width: 7px; height: 7px; border-radius: 50%;
+    background: #f87171;
+    box-shadow: 0 0 0 3px rgba(248, 113, 113, 0.16);
+  }
+
+  .nf-title {
+    margin: 18px 0 10px;
+    font: 800 clamp(30px, 5.2vw, 44px)/1.1 var(--lg-font);
+    letter-spacing: -0.02em;
+    color: #fff;
+  }
+  .nf-title em {
+    font-style: normal;
+    background: linear-gradient(100deg, #c084fc 10%, #22d3ee 90%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+  .nf-sub {
+    margin: 0 auto;
+    max-width: 44ch;
+    color: var(--lg-muted);
+    font-size: 14.5px;
+  }
+
+  /* request console */
+  .nf-console {
+    margin: 26px 0 0;
+    border-radius: 16px;
+    border: 1px solid var(--lg-border);
+    background: linear-gradient(180deg, rgba(13, 16, 32, 0.92), rgba(7, 9, 19, 0.94));
+    box-shadow: 0 30px 70px -34px rgba(0, 0, 0, 0.95), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+    overflow: hidden;
+    text-align: left;
+  }
+  .nf-bar {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    padding: 10px 14px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+    background: rgba(255, 255, 255, 0.022);
+  }
+  .nf-bar i {
+    width: 9px; height: 9px; border-radius: 50%;
+    background: #2b3148;
+  }
+  .nf-bar i:nth-child(1) { background: #f87171; }
+  .nf-bar i:nth-child(2) { background: #fbbf24; }
+  .nf-bar i:nth-child(3) { background: #34d399; }
+  .nf-bar em {
+    margin-left: 8px;
+    font: 500 11px/1 var(--lg-mono);
+    color: #6b7590;
+    letter-spacing: 0.04em;
+  }
+  .nf-log {
+    margin: 0;
+    padding: 16px 18px 18px;
+    font: 12.5px/2 var(--lg-mono);
+    color: #c7d0e0;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+  .nf-log .prompt { color: #4b5470; }
+  .nf-log .verb { color: #c084fc; }
+  .nf-log .target { color: #22d3ee; }
+  .nf-log .bad { color: #f87171; }
+  .nf-log .ok { color: #34d399; }
+  .nf-log .muted { color: #6b7590; }
+
+  .nf-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 10px;
+    margin-top: 26px;
+  }
+  .nf-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    padding: 12px 20px;
+    border-radius: 12px;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    background: rgba(255, 255, 255, 0.04);
+    color: #e6e9f2;
+    font-size: 13.5px;
+    font-weight: 700;
+    text-decoration: none;
+    transition: transform 0.18s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.18s, background 0.18s, border-color 0.18s;
+  }
+  .nf-btn:hover {
+    transform: translateY(-2px);
+    background: rgba(255, 255, 255, 0.07);
+    border-color: rgba(255, 255, 255, 0.22);
+  }
+  .nf-btn svg { width: 15px; height: 15px; }
+  .nf-btn-primary {
+    color: #0a0713;
+    border-color: transparent;
+    background: linear-gradient(100deg, #c084fc, #22d3ee);
+    box-shadow: 0 16px 38px -18px rgba(168, 85, 247, 0.9);
+  }
+  .nf-btn-primary:hover {
+    background: linear-gradient(100deg, #cba3fd, #4ae0f7);
+    box-shadow: 0 20px 44px -18px rgba(168, 85, 247, 1);
+  }
+
+  .nf-links {
+    margin-top: 26px;
+    font-size: 12.5px;
+    color: #66708a;
+  }
+  .nf-links a {
+    color: var(--lg-text-2);
+    text-decoration: none;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.16);
+    padding-bottom: 1px;
+  }
+  .nf-links a:hover { color: #fff; border-color: rgba(255, 255, 255, 0.45); }
+  .nf-links span { margin: 0 8px; color: #3a4257; }
+
+  @media (max-width: 520px) {
+    .nf::before { top: -0.28em; }
+    .nf-actions { flex-direction: column; align-items: stretch; }
+    .nf-btn { justify-content: center; }
+  }
+</style>
+</head>
+<body class="lg-body">
+
+<header class="lg-header">
+  <a class="lg-brand" href="/"><img src="/logo.png" alt="">PULSE<span>CLIENT</span></a>
+  <nav>
+    <a href="/">Home</a>
+    <a href="/api_current">API</a>
+    <a href="/logs">Logs</a>
+    <a href="https://discord.gg/GwuGAt3MY8" target="_blank" rel="noopener noreferrer">Support</a>
+  </nav>
+</header>
+
+<main class="nf-wrap">
+  <div class="nf">
+    <span class="nf-status"><span class="dot" aria-hidden="true"></span>HTTP 404</span>
+
+    <h1 class="nf-title">This page <em>doesn't exist</em></h1>
+    <p class="nf-sub">The address is wrong, or whatever lived here has been moved. Nothing is broken on your side.</p>
+
+    <div class="nf-console">
+      <div class="nf-bar" aria-hidden="true"><i></i><i></i><i></i><em>pulseclient :: request</em></div>
+      <pre class="nf-log"><span class="prompt">user@pulse:~$</span> <span class="verb">GET</span> <span class="target" id="nf-path">/</span>
+<span class="bad">404 Not Found</span> <span class="muted">— no route matches this path</span>
+<span class="prompt">user@pulse:~$</span> <span class="ok">hint:</span> <span class="muted">try</span> / <span class="muted">·</span> /api_current <span class="muted">·</span> /logs</pre>
+    </div>
+
+    <div class="nf-actions">
+      <a class="nf-btn nf-btn-primary" href="/">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"/><path d="M12 19l-7-7 7-7"/></svg>
+        Back to PulseClient
+      </a>
+      <a class="nf-btn" href="/api_current">API reference</a>
+      <a class="nf-btn" href="https://discord.gg/GwuGAt3MY8" target="_blank" rel="noopener noreferrer">Discord support</a>
+    </div>
+
+    <div class="nf-links">
+      Popular: <a href="/#download">Download</a><span>·</span><a href="/logs">Logs</a><span>·</span><a href="/privacy">Privacy</a><span>·</span><a href="/terms">Terms</a>
+    </div>
+  </div>
+</main>
+
+<footer class="lg-footer">
+  <div class="lg-footer-inner">
+    <span>&copy; 2026 PulseClient. All rights reserved. Not affiliated with Mojang AB or Microsoft.</span>
+    <div class="lg-footer-links">
+      <a href="/privacy">Privacy</a>
+      <a href="/terms">Terms</a>
+      <a href="/cookies">Cookies</a>
+      <a href="/licenses">Licenses</a>
+      <button type="button" data-cookie-settings>Cookie settings</button>
+    </div>
+  </div>
+</footer>
+
+<script>
+  (function () {
+    var el = document.getElementById("nf-path");
+    if (!el) return;
+    var path = location.pathname + location.search;
+    if (path.length > 72) path = path.slice(0, 69) + "…";
+    el.textContent = path;
+  })();
+</script>
+<script src="/consent.js?v=ceb9ff0fb9" defer></script>
+<script src="/vivid.js?v=9e28aff58e" defer></script>
+</body>
+</html>

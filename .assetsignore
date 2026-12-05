@@ -4,3 +4,9 @@
 PulseClient/**
 .freebuff/**
 .well-known/**
+
+# Never publish private or dead files even if they reach dist/
+.cloud-attachments/**
+_next/**
+vercel.json
+*.map
