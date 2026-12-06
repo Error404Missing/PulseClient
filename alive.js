@@ -179,22 +179,39 @@
     kickTrail();
   };
 
+  const dashPageEl = document.getElementById("dashboard-page");
+  const isDashboardActive = () => Boolean(dashPageEl && !dashPageEl.classList.contains("hidden"));
+
   /* ------------------------------------------------------ panel tilt */
   if (finePointer) {
     document.querySelectorAll(".px-free-panel, .px-stats").forEach((panel) => {
+      let tiltRaf = 0;
+      let pxX = 0;
+      let pxY = 0;
       panel.addEventListener(
         "pointermove",
         (e) => {
-          if (root.classList.contains("px-perf")) return;
-          const rect = panel.getBoundingClientRect();
-          const nx = (e.clientX - rect.left) / rect.width - 0.5;
-          const ny = (e.clientY - rect.top) / rect.height - 0.5;
-          panel.style.transform =
-            `perspective(1200px) rotateY(${(nx * 2.2).toFixed(2)}deg) rotateX(${(-ny * 1.9).toFixed(2)}deg)`;
+          if (root.classList.contains("px-perf") || isDashboardActive()) return;
+          pxX = e.clientX;
+          pxY = e.clientY;
+          if (tiltRaf) return;
+          tiltRaf = requestAnimationFrame(() => {
+            tiltRaf = 0;
+            const rect = panel.getBoundingClientRect();
+            if (!rect.width || !rect.height) return;
+            const nx = (pxX - rect.left) / rect.width - 0.5;
+            const ny = (pxY - rect.top) / rect.height - 0.5;
+            panel.style.transform =
+              `perspective(1200px) rotateY(${(nx * 2.2).toFixed(2)}deg) rotateX(${(-ny * 1.9).toFixed(2)}deg)`;
+          });
         },
         { passive: true }
       );
       panel.addEventListener("pointerleave", () => {
+        if (tiltRaf) {
+          cancelAnimationFrame(tiltRaf);
+          tiltRaf = 0;
+        }
         panel.style.transform = "";
       });
     });
@@ -237,6 +254,7 @@
     "pointermove",
     (e) => {
       if (e.pointerType && e.pointerType !== "mouse") return;
+      if (document.hidden || isDashboardActive()) return;
       if (finePointer && canvas && !root.classList.contains("px-perf")) addMote(e.clientX, e.clientY);
     },
     { passive: true }
@@ -245,6 +263,7 @@
   document.addEventListener(
     "pointerdown",
     (e) => {
+      if (document.hidden || isDashboardActive()) return;
       if (!finePointer || !canvas || e.button !== 0 || root.classList.contains("px-perf")) return;
       const target = e.target.closest(
         "button, a, .faq-item, .menu-item, .px-card, .px-step, .px-nav-dash, .px-hud-tab, .px-hud-mod"
@@ -254,6 +273,16 @@
     },
     { passive: true }
   );
+
+  if (dashPageEl && ctx) {
+    new MutationObserver(() => {
+      if (isDashboardActive()) {
+        motes.length = 0;
+        rings.length = 0;
+        ctx.clearRect(0, 0, cw, ch);
+      }
+    }).observe(dashPageEl, { attributes: true, attributeFilter: ["class"] });
+  }
 
   window.addEventListener(
     "scroll",

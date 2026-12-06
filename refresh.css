@@ -105,12 +105,7 @@ p {
 }
 
 .bg-blobs::after {
-    content: '';
-    position: absolute;
-    inset: 0;
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)' opacity='0.5'/%3E%3C/svg%3E");
-    opacity: 0.035;
-    pointer-events: none;
+    display: none;
 }
 
 .blob {
@@ -123,7 +118,7 @@ p {
 }
 
 .aurora-beam {
-    filter: blur(120px);
+    filter: none;
 }
 
 .aurora-1 {
@@ -430,7 +425,6 @@ p {
     width: 620px;
     height: 620px;
     background: radial-gradient(circle, rgba(168, 85, 247, 0.13) 0%, transparent 65%);
-    filter: blur(30px);
     pointer-events: none;
     z-index: -1;
 }
@@ -443,7 +437,6 @@ p {
     width: 560px;
     height: 480px;
     background: radial-gradient(circle, rgba(168, 85, 247, 0.055) 0%, transparent 68%);
-    filter: blur(40px);
     pointer-events: none;
     z-index: -1;
 }

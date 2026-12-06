@@ -272,7 +272,16 @@
       ctx.fill();
     }
 
+    function isViewActive() {
+      var dash = document.getElementById("dashboard-page");
+      return !dash || dash.classList.contains("hidden");
+    }
+
     function frame(now) {
+      if (document.hidden || !isViewActive()) {
+        stop();
+        return;
+      }
       var dt = last ? Math.min(0.05, (now - last) / 1000) : 0.016;
       last = now;
       elapsed += dt;
@@ -342,6 +351,7 @@
     }
 
     function start() {
+      if (!isViewActive()) return;
       if (reduceMotion) {
         ctx.clearRect(0, 0, W, H);
         for (var i = 0; i < flakes.length; i++) drawFlake(flakes[i]);
@@ -371,9 +381,17 @@
     );
 
     document.addEventListener("visibilitychange", function () {
-      if (document.hidden) stop();
+      if (document.hidden || !isViewActive()) stop();
       else start();
     });
+
+    var dashPageEl = document.getElementById("dashboard-page");
+    if (dashPageEl && "MutationObserver" in window) {
+      new MutationObserver(function () {
+        if (isViewActive()) start();
+        else stop();
+      }).observe(dashPageEl, { attributes: true, attributeFilter: ["class"] });
+    }
 
     resize();
     start();
@@ -436,6 +454,8 @@
     }
 
     function tick() {
+      var dash = document.getElementById("dashboard-page");
+      if (document.hidden || (dash && !dash.classList.contains("hidden"))) return;
       var diff = target - new Date();
       if (diff < 0) diff = 0;
 
@@ -459,8 +479,9 @@
         digits.textContent = text;
         if (!reduceMotion) {
           node.classList.remove("is-tick");
-          void node.offsetWidth;
-          node.classList.add("is-tick");
+          (function (targetNode) {
+            requestAnimationFrame(function () { targetNode.classList.add("is-tick"); });
+          })(node);
         }
       }
     }
@@ -510,7 +531,7 @@
       var doc = document.documentElement;
       var max = doc.scrollHeight - window.innerHeight;
       var ratio = max > 0 ? Math.min(1, Math.max(0, window.scrollY / max)) : 0;
-      bar.style.width = (ratio * 100).toFixed(2) + "%";
+      bar.style.transform = "scaleX(" + ratio.toFixed(4) + ")";
     }
 
     window.addEventListener(

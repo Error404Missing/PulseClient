@@ -25,12 +25,17 @@
   /* Tab choreography ------------------------------------------------------ */
   const animatePane = (pane) => {
     if (!pane || pane.classList.contains("hidden")) return;
-    Array.from(pane.children).forEach((child, i) => {
-      child.style.setProperty("--i", String(Math.min(i, 8)));
-    });
+    if (pane.id !== "tab-content-admin") {
+      Array.from(pane.children).forEach((child, i) => {
+        child.style.setProperty("--i", String(Math.min(i, 8)));
+      });
+    }
     pane.classList.remove("px-enter");
-    void pane.offsetWidth;
-    pane.classList.add("px-enter");
+    requestAnimationFrame(() => {
+      if (!pane.classList.contains("hidden")) {
+        pane.classList.add("px-enter");
+      }
+    });
   };
 
   const animateVisiblePane = () => {
@@ -83,7 +88,7 @@
       "pointermove",
       (event) => {
         const card = event.target.closest(cardSelector);
-        if (!card) return;
+        if (!card || card.closest("#tab-content-admin")) return;
         pending = { card, x: event.clientX, y: event.clientY };
         if (frame) return;
         frame = requestAnimationFrame(() => {
@@ -93,6 +98,7 @@
           pending.card.style.setProperty("--mx", pending.x - rect.left + "px");
           pending.card.style.setProperty("--my", pending.y - rect.top + "px");
           pending.card.classList.add("px-lit");
+          pending = null;
         });
       },
       { passive: true }
@@ -109,7 +115,14 @@
   /* Button ripples -------------------------------------------------------- */
   page.addEventListener("pointerdown", (event) => {
     const button = event.target.closest(".btn, button");
-    if (!button || button.disabled || button.classList.contains("close-banner")) return;
+    if (
+      !button ||
+      button.disabled ||
+      button.classList.contains("close-banner") ||
+      button.closest(".admin-actions, .admin-table, .admin-pagination-bar")
+    ) {
+      return;
+    }
 
     const rect = button.getBoundingClientRect();
     const size = Math.max(rect.width, rect.height) * 2.2;
@@ -120,9 +133,10 @@
     ripple.style.left = event.clientX - rect.left + "px";
     ripple.style.top = event.clientY - rect.top + "px";
 
-    const styles = window.getComputedStyle(button);
-    if (styles.position === "static") button.style.position = "relative";
-    if (styles.overflow !== "hidden") button.style.overflow = "hidden";
+    if (!button.classList.contains("btn") && getComputedStyle(button).position === "static") {
+      button.style.position = "relative";
+    }
+    button.style.overflow = "hidden";
 
     button.appendChild(ripple);
     ripple.addEventListener("animationend", () => ripple.remove(), { once: true });
@@ -134,8 +148,7 @@
     if (!el) return;
     new MutationObserver(() => {
       el.classList.remove("px-tick");
-      void el.offsetWidth;
-      el.classList.add("px-tick");
+      requestAnimationFrame(() => el.classList.add("px-tick"));
     }).observe(el, { childList: true, characterData: true, subtree: true });
   });
 })();

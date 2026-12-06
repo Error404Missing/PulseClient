@@ -534,21 +534,28 @@
       this.lastFrame = 0;
       this.lastLight = 0;
       this.lastPadPitch = null;
+      this.rafId = 0;
       if ("IntersectionObserver" in window) {
         const io = new IntersectionObserver((entries) => {
           this.visible = entries[0].isIntersecting;
-          if (this.visible) this.lastFrame = 0;
+          if (this.visible) this.ensureAnimating();
         }, { rootMargin: "140px" });
         io.observe(this.stageContainer);
       } else {
         this.visible = true;
       }
       document.addEventListener("visibilitychange", () => {
-        if (!document.hidden) this.lastFrame = 0;
+        if (!document.hidden) this.ensureAnimating();
       });
 
       this.switchBot(0);
-      this.animate();
+      this.ensureAnimating();
+    }
+
+    ensureAnimating() {
+      if (!this.visible || document.hidden || this.rafId) return;
+      this.lastFrame = 0;
+      this.rafId = requestAnimationFrame((t) => this.animate(t || performance.now()));
     }
 
     setupDOM() {
@@ -934,9 +941,11 @@
     }
 
     animate(now) {
-      requestAnimationFrame((t) => this.animate(t || performance.now()));
-
-      if (!this.visible || document.hidden) return;
+      if (!this.visible || document.hidden) {
+        this.rafId = 0;
+        return;
+      }
+      this.rafId = requestAnimationFrame((t) => this.animate(t || performance.now()));
       if (!now) now = performance.now();
       const dt = this.lastFrame ? Math.min(0.1, (now - this.lastFrame) / 1000) : 0.016;
       this.lastFrame = now;

@@ -150,6 +150,11 @@ body *::selection {
   contain: strict;
 }
 
+html:has(#dashboard-page:not(.hidden)) .xms-scene,
+html:has(#dashboard-page:not(.hidden)) #xms-snow {
+  display: none !important;
+}
+
 .xms-aurora {
   position: absolute;
   inset: -25% -15%;
@@ -172,9 +177,7 @@ body *::selection {
   border-radius: 50%;
   background:
     radial-gradient(circle at 34% 32%, #fffdf3 0%, #ffeec4 46%, #f8d493 72%, rgba(248, 212, 147, 0) 76%);
-  box-shadow:
-    0 0 70px 22px rgba(246, 203, 122, 0.2),
-    0 0 220px 90px rgba(120, 226, 190, 0.08);
+  box-shadow: 0 0 60px 16px rgba(246, 203, 122, 0.18);
   animation: xms-moon-breathe 11s ease-in-out infinite;
 }
 
@@ -1049,7 +1052,6 @@ html.lg2 .px-card,
 
 .bots-beam,
 .bots-stage-effects-inner {
-  filter: hue-rotate(90deg) !important;
   opacity: 0.55 !important;
 }
 
@@ -1157,8 +1159,7 @@ html.lg2 .px-free-panel,
   height: 2px;
   background: linear-gradient(90deg, transparent, #970f24, #f6cb7a, #86f2c6, #f6cb7a, #970f24, transparent);
   opacity: 0.75;
-  animation: xms-footer-shimmer 9s linear infinite;
-  background-size: 200% 100%;
+  background-size: 100% 100%;
 }
 
 @keyframes xms-footer-shimmer {
@@ -1434,7 +1435,6 @@ html.lg2 .px-free-panel,
 
 .dash-ambient {
   opacity: 0.55 !important;
-  filter: hue-rotate(110deg) !important;
 }
 
 .dash-orb-a { background: radial-gradient(circle, rgba(224, 52, 75, 0.3), transparent 65%) !important; }
@@ -1860,12 +1860,15 @@ body:has(#auth-gate-modal) {
   top: 0;
   left: 0;
   height: 3px;
-  width: 0;
+  width: 100%;
+  transform-origin: left center;
+  transform: scaleX(0);
+  will-change: transform;
   z-index: 9998;
   pointer-events: none;
   background: repeating-linear-gradient(115deg, #e0344b 0 10px, #fff4e2 10px 20px);
-  box-shadow: 0 0 14px rgba(224, 52, 75, 0.7);
-  transition: width 0.12s linear;
+  box-shadow: 0 0 12px rgba(224, 52, 75, 0.65);
+  transition: transform 0.08s linear;
 }
 
 @media (max-width: 900px) {

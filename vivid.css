@@ -13,29 +13,20 @@
    1. SCROLL PROGRESS — gradient rail with a travelling spark
    -------------------------------------------------------------------------- */
 .px-progress {
+  width: 100% !important;
   height: 3px;
   background: linear-gradient(90deg, #7c3aed, #a855f7 30%, #e879f9 55%, #22d3ee 85%, #34d399 100%) !important;
-  background-size: 200% 100% !important;
-  animation: vv-progress-hue 7s linear infinite;
   border-radius: 0 99px 99px 0;
+  transform-origin: left center;
+  transform: scaleX(0);
+  will-change: transform;
   box-shadow:
-    0 0 20px rgba(168, 85, 247, 0.85),
-    0 0 8px rgba(34, 211, 238, 0.6);
+    0 0 14px rgba(168, 85, 247, 0.7),
+    0 0 6px rgba(34, 211, 238, 0.45);
 }
 
 .px-progress::after {
-  content: "";
-  position: absolute;
-  right: -2px;
-  top: 50%;
-  width: 7px;
-  height: 7px;
-  margin-top: -3.5px;
-  border-radius: 50%;
-  background: #e0f2fe;
-  box-shadow:
-    0 0 10px rgba(224, 242, 254, 0.95),
-    0 0 22px rgba(34, 211, 238, 0.85);
+  display: none;
 }
 
 /* --------------------------------------------------------------------------
@@ -54,7 +45,6 @@
   background-size: 46% 100%;
   background-repeat: no-repeat;
   opacity: 0.85;
-  animation: vv-beam 9s linear infinite;
 }
 
 @keyframes vv-beam {
@@ -188,8 +178,7 @@
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
   -webkit-mask-composite: xor;
   mask-composite: exclude;
-  opacity: 0.8;
-  animation: vv-cta-ring 5.5s linear infinite;
+  opacity: 0.72;
 }
 
 @keyframes vv-progress-hue {
@@ -274,8 +263,7 @@
   background-size: 220% 100%;
   -webkit-background-clip: text;
   background-clip: text;
-  color: transparent;
-  animation: vv-shimmer 8s ease-in-out infinite;
+  color: rgba(244, 238, 247, 0.72);
 }
 
 @keyframes vv-shimmer {
@@ -298,12 +286,8 @@
 .px-stat:nth-child(4) { --vv-a: 52, 211, 153; }
 
 .px-stat b {
-  animation: vv-stat-glow 5.5s ease-in-out infinite;
+  text-shadow: 0 0 18px rgba(var(--vv-a), 0.25);
 }
-
-.px-stat:nth-child(2) b { animation-delay: -1.4s; }
-.px-stat:nth-child(3) b { animation-delay: -2.8s; }
-.px-stat:nth-child(4) b { animation-delay: -4.1s; }
 
 @keyframes vv-stat-glow {
   0%, 100% { text-shadow: 0 0 18px rgba(var(--vv-a), 0.18); }
@@ -447,9 +431,8 @@
     rgba(34, 211, 238, 0.65) 68%,
     transparent 100%
   );
-  background-size: 46% 100%;
+  background-size: 100% 100%;
   background-repeat: no-repeat;
-  animation: vv-beam 12s linear infinite;
 }
 
 .px-footer-social a:hover {

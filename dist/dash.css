@@ -40,6 +40,11 @@
   contain: strict;
 }
 
+#dashboard-page.hidden .dash-ambient,
+#dashboard-page:has(#tab-content-admin:not(.hidden)) .dash-orb {
+  animation-play-state: paused !important;
+}
+
 .dash-orb {
   position: absolute;
   border-radius: 50%;
@@ -535,6 +540,18 @@
     inset 0 1px 0 rgba(255, 255, 255, 0.06),
     0 34px 70px -44px rgba(0, 0, 0, 0.95),
     0 0 0 1px rgba(168, 85, 247, 0.04) !important;
+}
+
+#dashboard-page #tab-content-admin .glass-panel {
+  transition: border-color 0.25s ease !important;
+}
+
+#dashboard-page #tab-content-admin .glass-panel::after {
+  display: none !important;
+}
+
+#dashboard-page #tab-content-admin .glass-panel:hover {
+  transform: none !important;
 }
 
 #dashboard-page .panel-header,
@@ -1834,8 +1851,9 @@
 
 #dashboard-page .promo-stat-card,
 #dashboard-page .step-card,
-#dashboard-page .launcher-card {
-  animation: none;
+#dashboard-page .launcher-card,
+#tab-content-admin.tab-pane.px-enter > * {
+  animation: none !important;
 }
 
 .px-tick {
@@ -1934,7 +1952,7 @@
   #dashboard-page .cleaner-card { align-items: flex-start; }
   #dashboard-page .cleaner-actions-group { width: 100%; }
   #dashboard-page .cleaner-actions-group > * { flex: 1; justify-content: center; }
-  #dashboard-page .dash-orb { filter: blur(50px); opacity: 0.35; }
+  #dashboard-page .dash-orb { opacity: 0.35; }
   #dashboard-page .dash-grid { opacity: 0.3; }
   #dashboard-page .glass-panel:hover,
   #dashboard-page .krypton-download-card:hover,

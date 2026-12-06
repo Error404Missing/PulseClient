@@ -19,6 +19,20 @@ let filteredLogs = [];
 let activeTab = "all";
 let refreshIntervalTimer = null;
 let selectedStaffFilter = null;
+const AUDIT_PAGE_SIZE = 50;
+let auditCurrentPage = 1;
+let auditRenderedSource = [];
+
+function debounceAudit(fn, delayMs = 160) {
+    let timer = null;
+    return function (...args) {
+        if (timer) clearTimeout(timer);
+        timer = setTimeout(() => {
+            timer = null;
+            fn.apply(this, args);
+        }, delayMs);
+    };
+}
 
 // DOM Elements
 const authGateModal = document.getElementById('auth-gate-modal');
@@ -362,7 +376,13 @@ function applyFilters() {
         const r = (l.actor_role || '').toLowerCase();
         const a = (l.action_type || '');
         const s = (l.severity || '').toLowerCase();
-        const detailsStr = JSON.stringify(l.details || {}).toLowerCase();
+        let detailsStr = '';
+        if (search) {
+            if (typeof l._detailsSearchStr !== 'string') {
+                l._detailsSearchStr = JSON.stringify(l.details || {}).toLowerCase();
+            }
+            detailsStr = l._detailsSearchStr;
+        }
 
         // 1. Tab filter
         if (activeTab === 'staff' && !(r === 'staff' || r === 'admin' || a.startsWith('STAFF_'))) return false;
@@ -395,20 +415,85 @@ function applyFilters() {
     });
 
     filterResultsCount.textContent = filteredLogs.length;
-    renderAuditTable(filteredLogs);
+    renderAuditTable(filteredLogs, 1);
+}
+
+function renderAuditPagination(totalItems, pageSize, currentPage) {
+    if (!auditTableBody) return;
+    const hostParent = auditTableBody.closest('.table-responsive, .table-wrapper, .table-scroll, .table-container') || auditTableBody.parentElement;
+    if (!hostParent || !hostParent.parentElement) return;
+
+    let bar = hostParent.parentElement.querySelector('.audit-pagination-bar');
+    if (totalItems <= pageSize) {
+        if (bar) bar.remove();
+        return;
+    }
+
+    const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
+    const safePage = Math.min(Math.max(1, currentPage || 1), totalPages);
+    const startIdx = (safePage - 1) * pageSize + 1;
+    const endIdx = Math.min(totalItems, safePage * pageSize);
+
+    if (!bar) {
+        bar = document.createElement('div');
+        bar.className = 'audit-pagination-bar';
+        bar.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 14px;margin-top:10px;border-radius:10px;background:rgba(15,18,28,0.85);border:1px solid rgba(255,255,255,0.08);font-size:12.5px;color:#94a3b8;flex-wrap:wrap;';
+        hostParent.insertAdjacentElement('afterend', bar);
+    }
+
+    bar.innerHTML = '';
+
+    const info = document.createElement('span');
+    info.textContent = `${startIdx}–${endIdx} / ${totalItems}`;
+    bar.appendChild(info);
+
+    const controls = document.createElement('div');
+    controls.style.cssText = 'display:flex;align-items:center;gap:8px;';
+
+    const makeBtn = (label, disabled, targetPage) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'btn-cyber';
+        btn.textContent = label;
+        btn.disabled = disabled;
+        btn.style.cssText = 'padding:5px 12px;font-size:12px;';
+        if (!disabled) {
+            btn.addEventListener('click', () => renderAuditTable(auditRenderedSource, targetPage));
+        }
+        return btn;
+    };
+
+    const pageText = document.createElement('span');
+    pageText.style.cssText = 'font-weight:600;color:#e2e8f0;min-width:60px;text-align:center;';
+    pageText.textContent = `${safePage} / ${totalPages}`;
+
+    controls.appendChild(makeBtn('← Prev', safePage <= 1, safePage - 1));
+    controls.appendChild(pageText);
+    controls.appendChild(makeBtn('Next →', safePage >= totalPages, safePage + 1));
+    bar.appendChild(controls);
 }
 
 // Render Audit Logs Table
-function renderAuditTable(logs) {
-    auditTableBody.innerHTML = '';
+function renderAuditTable(logs, page) {
+    const sourceList = Array.isArray(logs) ? logs : [];
+    auditRenderedSource = sourceList;
 
-    if (logs.length === 0) {
+    if (sourceList.length === 0) {
+        auditTableBody.innerHTML = '';
         auditEmptyState.classList.remove('hidden');
+        renderAuditPagination(0, AUDIT_PAGE_SIZE, 1);
         return;
     }
     auditEmptyState.classList.add('hidden');
 
-    logs.forEach(log => {
+    const totalPages = Math.max(1, Math.ceil(sourceList.length / AUDIT_PAGE_SIZE));
+    const requestedPage = (typeof page === 'number' && page >= 1) ? page : auditCurrentPage;
+    auditCurrentPage = Math.min(Math.max(1, requestedPage), totalPages);
+    const pageStart = (auditCurrentPage - 1) * AUDIT_PAGE_SIZE;
+    const pageLogs = sourceList.slice(pageStart, pageStart + AUDIT_PAGE_SIZE);
+    const frag = document.createDocumentFragment();
+
+    pageLogs.forEach(log => {
         const tr = document.createElement('tr');
 
         // Formatted Time (Tbilisi Asia/Tbilisi)
@@ -476,14 +561,22 @@ function renderAuditTable(logs) {
                 <span class="severity-pill ${sevClass}">${sev.toUpperCase()}</span>
             </td>
             <td style="text-align: right;">
-                <button type="button" class="btn-cyber" style="padding: 4px 10px; font-size: 12px;" onclick='openInspectorDrawer(${JSON.stringify(log).replace(/'/g, "&apos;")})'>
+                <button type="button" class="btn-cyber btn-audit-view" style="padding: 4px 10px; font-size: 12px;">
                     View
                 </button>
             </td>
         `;
 
-        auditTableBody.appendChild(tr);
+        const viewBtn = tr.querySelector('.btn-audit-view');
+        if (viewBtn) {
+            viewBtn.addEventListener('click', () => window.openInspectorDrawer(log));
+        }
+
+        frag.appendChild(tr);
     });
+
+    auditTableBody.replaceChildren(frag);
+    renderAuditPagination(sourceList.length, AUDIT_PAGE_SIZE, auditCurrentPage);
 }
 
 function getActionMeta(actionType) {
@@ -645,7 +738,7 @@ function setupListeners() {
     });
 
     // Filters
-    if (filterSearch) filterSearch.addEventListener('input', applyFilters);
+    if (filterSearch) filterSearch.addEventListener('input', debounceAudit(applyFilters, 160));
     if (filterRole) filterRole.addEventListener('change', applyFilters);
     if (filterAction) filterAction.addEventListener('change', applyFilters);
     if (filterSeverity) filterSeverity.addEventListener('change', applyFilters);

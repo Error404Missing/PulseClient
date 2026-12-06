@@ -109,14 +109,12 @@ html { scroll-behavior: smooth; }
     rgba(34, 211, 238, 0.62) 54%,
     transparent 76%
   );
-  background-size: 280% 100%;
+  background-size: 100% 100%;
   opacity: 0.42;
-  animation: px-alive-border 10s linear infinite;
 }
 
 .px-card:hover::after {
-  opacity: 1;
-  animation-duration: 4.5s;
+  opacity: 0.9;
 }
 
 .px-free-panel::after {
@@ -135,11 +133,10 @@ html { scroll-behavior: smooth; }
     rgba(34, 211, 238, 0.72) 58%,
     transparent 80%
   );
-  background-size: 300% 100%;
+  background-size: 100% 100%;
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
   -webkit-mask-composite: xor;
   mask-composite: exclude;
-  animation: px-alive-border 8s linear infinite;
   opacity: 0.78;
 }
 
@@ -179,9 +176,7 @@ html { scroll-behavior: smooth; }
   50%      { transform: translateY(-5px); }
 }
 
-.px-step-num { animation: px-alive-num 5s ease-in-out infinite; }
-.px-step:nth-child(2) .px-step-num { animation-delay: -1.6s; }
-.px-step:nth-child(3) .px-step-num { animation-delay: -3.2s; }
+.px-step-num { box-shadow: 0 0 18px -6px rgba(168, 85, 247, 0.55); }
 
 @keyframes px-alive-num {
   0%, 100% { box-shadow: 0 0 0 rgba(168, 85, 247, 0); }
@@ -247,6 +242,11 @@ html { scroll-behavior: smooth; }
   50%      { opacity: 1; transform: scaleY(1); }
 }
 
+html:has(#dashboard-page:not(.hidden)) .px-alive-aurora,
+html:has(#dashboard-page:not(.hidden)) .px-alive-trail {
+  display: none !important;
+}
+
 #dashboard-page .dashboard-main .glass-panel,
 #dashboard-page .dashboard-main .krypton-download-card {
   position: relative;
@@ -254,17 +254,7 @@ html { scroll-behavior: smooth; }
 
 #dashboard-page .dashboard-main .glass-panel::after,
 #dashboard-page .dashboard-main .krypton-download-card::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: 0;
-  pointer-events: none;
-  border-radius: inherit;
-  background: linear-gradient(110deg, transparent 42%, rgba(255, 255, 255, 0.045) 50%, transparent 58%);
-  background-size: 260% 100%;
-  transform: none;
-  animation: px-alive-panel 12s ease-in-out infinite;
-  opacity: 0.8;
+  display: none;
 }
 
 @keyframes px-alive-panel {

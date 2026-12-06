@@ -30,10 +30,44 @@
     let cx = tx;
     let cy = ty;
     let active = false;
+    let cursorRaf = 0;
+    const dashEl = document.getElementById("dashboard-page");
+
+    const loop = () => {
+      cursorRaf = 0;
+      if (document.hidden || (dashEl && !dashEl.classList.contains("hidden"))) {
+        cursor.classList.remove("is-live");
+        active = false;
+        return;
+      }
+      const dx = tx - cx;
+      const dy = ty - cy;
+      if (Math.abs(dx) < 0.35 && Math.abs(dy) < 0.35) {
+        cx = tx;
+        cy = ty;
+        cursor.style.transform = `translate3d(${cx.toFixed(1)}px, ${cy.toFixed(1)}px, 0)`;
+        return;
+      }
+      cx += dx * 0.12;
+      cy += dy * 0.12;
+      cursor.style.transform = `translate3d(${cx.toFixed(1)}px, ${cy.toFixed(1)}px, 0)`;
+      cursorRaf = requestAnimationFrame(loop);
+    };
+
+    const kickCursor = () => {
+      if (!cursorRaf) cursorRaf = requestAnimationFrame(loop);
+    };
 
     window.addEventListener(
       "pointermove",
       (e) => {
+        if (dashEl && !dashEl.classList.contains("hidden")) {
+          if (active) {
+            cursor.classList.remove("is-live");
+            active = false;
+          }
+          return;
+        }
         tx = e.clientX;
         ty = e.clientY;
         if (!active) {
@@ -42,18 +76,14 @@
           cx = tx;
           cy = ty;
         }
+        kickCursor();
       },
       { passive: true }
     );
-    document.addEventListener("mouseleave", () => cursor.classList.remove("is-live"));
-
-    const loop = () => {
-      cx += (tx - cx) * 0.12;
-      cy += (ty - cy) * 0.12;
-      cursor.style.transform = `translate3d(${cx}px, ${cy}px, 0)`;
-      requestAnimationFrame(loop);
-    };
-    requestAnimationFrame(loop);
+    document.addEventListener("mouseleave", () => {
+      cursor.classList.remove("is-live");
+      active = false;
+    });
   }
 
   /* ------------------------------------------------------------- navbar */
@@ -65,11 +95,6 @@
     scrollFrame = 0;
     const y = window.scrollY || window.pageYOffset;
     if (nav) nav.classList.toggle("px-scrolled", y > 12);
-    const bar = document.querySelector(".px-progress");
-    if (bar) {
-      const max = document.documentElement.scrollHeight - window.innerHeight;
-      bar.style.width = (max > 0 ? Math.min(100, (y / max) * 100) : 0) + "%";
-    }
     const stage = document.querySelector(".px-hero-stage");
     if (stage && y < 1200) stage.style.translate = `0 ${Math.round(y * 0.12)}px`;
   }
@@ -192,41 +217,77 @@
     counters.forEach(animateCount);
   }
 
-  /* ------------------------------------------------------ card spotlight */
+  /* ------------------------------------------- card spotlight & 3D tilt */
+  const enableTilt = !reduceMotion && finePointer;
   document.querySelectorAll(".px-card").forEach((card) => {
-    card.addEventListener("pointermove", (e) => {
-      const r = card.getBoundingClientRect();
-      card.style.setProperty("--mx", ((e.clientX - r.left) / r.width) * 100 + "%");
-      card.style.setProperty("--my", ((e.clientY - r.top) / r.height) * 100 + "%");
-    });
-  });
+    let raf = 0;
+    let pxX = 0;
+    let pxY = 0;
 
-  /* ------------------------------------------------------ 3D card tilt */
-  if (!reduceMotion && finePointer) {
-    document.querySelectorAll(".px-card").forEach((card) => {
-      card.addEventListener("pointermove", (e) => {
-        const r = card.getBoundingClientRect();
-        const px = (e.clientX - r.left) / r.width - 0.5;
-        const py = (e.clientY - r.top) / r.height - 0.5;
-        card.style.transform =
-          `perspective(1100px) rotateY(${px * 5.5}deg) rotateX(${-py * 5.5}deg) translateY(-4px)`;
-      });
+    card.addEventListener(
+      "pointermove",
+      (e) => {
+        pxX = e.clientX;
+        pxY = e.clientY;
+        if (raf) return;
+        raf = requestAnimationFrame(() => {
+          raf = 0;
+          const r = card.getBoundingClientRect();
+          if (!r.width || !r.height) return;
+          const mx = (pxX - r.left) / r.width;
+          const my = (pxY - r.top) / r.height;
+          card.style.setProperty("--mx", (mx * 100).toFixed(1) + "%");
+          card.style.setProperty("--my", (my * 100).toFixed(1) + "%");
+          if (enableTilt) {
+            const tx = mx - 0.5;
+            const ty = my - 0.5;
+            card.style.transform =
+              `perspective(1100px) rotateY(${(tx * 5.5).toFixed(2)}deg) rotateX(${(-ty * 5.5).toFixed(2)}deg) translateY(-4px)`;
+          }
+        });
+      },
+      { passive: true }
+    );
+
+    if (enableTilt) {
       card.addEventListener("pointerleave", () => {
+        if (raf) {
+          cancelAnimationFrame(raf);
+          raf = 0;
+        }
         card.style.transform = "";
       });
-    });
-  }
+    }
+  });
 
   /* ------------------------------------------------------- magnetic CTA */
   if (!reduceMotion && finePointer) {
     document.querySelectorAll(".px-magnetic").forEach((el) => {
-      el.addEventListener("pointermove", (e) => {
-        const r = el.getBoundingClientRect();
-        const dx = (e.clientX - (r.left + r.width / 2)) / r.width;
-        const dy = (e.clientY - (r.top + r.height / 2)) / r.height;
-        el.style.transform = `translate(${dx * 7}px, ${dy * 6}px) scale(1.02)`;
-      });
+      let raf = 0;
+      let pxX = 0;
+      let pxY = 0;
+      el.addEventListener(
+        "pointermove",
+        (e) => {
+          pxX = e.clientX;
+          pxY = e.clientY;
+          if (raf) return;
+          raf = requestAnimationFrame(() => {
+            raf = 0;
+            const r = el.getBoundingClientRect();
+            if (!r.width || !r.height) return;
+            const dx = (pxX - (r.left + r.width / 2)) / r.width;
+            const dy = (pxY - (r.top + r.height / 2)) / r.height;
+            el.style.transform = `translate(${(dx * 7).toFixed(1)}px, ${(dy * 6).toFixed(1)}px) scale(1.02)`;
+          });
+        },
+        { passive: true }
+      );
       el.addEventListener("pointerleave", () => {
+        if (raf) {
+          cancelAnimationFrame(raf);
+          raf = 0;
+        }
         el.style.transform = "";
       });
     });
@@ -328,9 +389,6 @@
       frame();
       window.addEventListener("resize", resize);
       window.addEventListener("orientationchange", () => window.setTimeout(resize, 120));
-      window.setInterval(() => {
-        if (hero.offsetWidth > 0 && Math.abs(w - hero.offsetWidth) > 2) resize();
-      }, 1200);
       // The landing view is hidden until sign-in, so the hero can have zero
       // size on load. Re-measure whenever it actually gains dimensions.
       if ("ResizeObserver" in window) {
@@ -358,19 +416,31 @@
     }
 
     if (!reduceMotion && finePointer) {
+      const landingEl = document.getElementById("landing-page");
+      let heroMoveRaf = 0;
+      let hX = 0;
+      let hY = 0;
       window.addEventListener(
         "pointermove",
         (e) => {
-          const nx = (e.clientX / window.innerWidth - 0.5) * 2;
-          const ny = (e.clientY / window.innerHeight - 0.5) * 2;
-          orbs.forEach((orb, i) => {
-            const depth = 8 + i * 6;
-            orb.style.translate = `${(-nx * depth).toFixed(1)}px ${(-ny * depth).toFixed(1)}px`;
+          if (document.hidden || (landingEl && landingEl.classList.contains("hidden"))) return;
+          hX = e.clientX;
+          hY = e.clientY;
+          if (heroMoveRaf) return;
+          heroMoveRaf = requestAnimationFrame(() => {
+            heroMoveRaf = 0;
+            if (landingEl && landingEl.classList.contains("hidden")) return;
+            const nx = (hX / window.innerWidth - 0.5) * 2;
+            const ny = (hY / window.innerHeight - 0.5) * 2;
+            orbs.forEach((orb, i) => {
+              const depth = 8 + i * 6;
+              orb.style.translate = `${(-nx * depth).toFixed(1)}px ${(-ny * depth).toFixed(1)}px`;
+            });
+            if (heroCopy) {
+              heroCopy.style.setProperty("--tilt-x", (nx * 0.6).toFixed(2));
+              heroCopy.style.setProperty("--tilt-y", (ny * 0.6).toFixed(2));
+            }
           });
-          if (heroCopy) {
-            heroCopy.style.setProperty("--tilt-x", (nx * 0.6).toFixed(2));
-            heroCopy.style.setProperty("--tilt-y", (ny * 0.6).toFixed(2));
-          }
         },
         { passive: true }
       );

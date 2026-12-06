@@ -3330,7 +3330,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
 
 
-    if (adminSearchInput) adminSearchInput.addEventListener('input', filterAdminLicenses);
+    if (adminSearchInput) adminSearchInput.addEventListener('input', debounceAdminInput(filterAdminLicenses, 160));
 
 
 
@@ -3338,7 +3338,25 @@ document.addEventListener('DOMContentLoaded', async () => {
 
 
 
-    if (adminLogsSearchInput) adminLogsSearchInput.addEventListener('input', filterAdminLogs);
+    if (adminLogsSearchInput) adminLogsSearchInput.addEventListener('input', debounceAdminInput(filterAdminLogs, 160));
+
+
+
+    const adminCrashesSearchInput = document.getElementById('admin-crashes-search-input');
+    if (adminCrashesSearchInput) {
+        adminCrashesSearchInput.oninput = null;
+        adminCrashesSearchInput.addEventListener('input', debounceAdminInput(() => {
+            if (typeof renderAdminCrashReports === 'function') renderAdminCrashReports(1);
+        }, 160));
+    }
+
+    const adminModalUserSearchInput = document.getElementById('admin-modal-user-search');
+    if (adminModalUserSearchInput) {
+        adminModalUserSearchInput.oninput = null;
+        adminModalUserSearchInput.addEventListener('input', debounceAdminInput(() => {
+            if (typeof filterDropdownUsers === 'function') filterDropdownUsers();
+        }, 160));
+    }
 
 
 
@@ -4641,21 +4659,7 @@ async function handleUserSignIn(user) {
 
         applyAdminPanelPermissions();
 
-
-
-        fetchAdminLicenses();
-
-
-
-        fetchActiveSessions();
-
-
-
-        fetchProfilesForAdmin();
-
-
-
-        fetchBlacklistEntries();
+        // Defer heavy admin table/session/profile fetches until tab-admin opens; only verify dynamic staff roles early.
         fetchSupabaseAdminsList();
 
 
@@ -6974,46 +6978,21 @@ function switchDashTab(event, tabId, shouldScroll = true) {
 
 
 
-        fetchAdminLicenses();
-
-
-
-        fetchProfilesForAdmin();
-
-
-
-        fetchAdminPromocodes();
-
-
-
-        fetchActiveSessions();
-
-
-
-        fetchBlacklistEntries();
-
-
-
-
-
-
-
-        // Restore saved admin sub-panel if any
-
-
-
+        // Restore saved admin sub-panel (it triggers its own active sub-panel fetch)
         const savedSubtab = localStorage.getItem('pulse_admin_subtab') || 'admin-subpanel-licenses';
-
-
 
         if (typeof switchAdminSubTab === 'function') {
 
-
-
             switchAdminSubTab(null, savedSubtab);
 
+        }
 
-
+        // Warm KPI stats once if subpanel wasn't licenses and cache is empty/stale
+        if (savedSubtab !== 'admin-subpanel-licenses' && !isAdminFetchFresh('licenses', 20000)) {
+            fetchAdminLicenses();
+        }
+        if (allUserProfiles.length === 0 && !isAdminFetchFresh('profiles', 60000)) {
+            fetchProfilesForAdmin();
         }
 
 
@@ -7969,23 +7948,129 @@ function generateLicenseKey() {
 
 
 
+// ========== Admin Panel Perf & Pagination Helpers ==========
+
+const ADMIN_PAGE_SIZE = 50;
+const _adminInFlightFetches = new Map();
+const _adminLastFetchAt = new Map();
+
+let _adminLicensesRenderPage = 1;
+let _adminLicensesLastSource = [];
+let _adminLogsDirty = false;
+let _adminLogsSource = [];
+let _adminLogsRenderPage = 1;
+let _adminCrashesRenderPage = 1;
+let _adminCrashesLastFilter = '';
+let _adminSessionsLastSig = '';
+let _adminSessionsRenderPage = 1;
+let _adminSessionsCache = [];
+let _adminUsersModalDirty = false;
+let _adminUsersModalLimit = 60;
+let _lastDropdownProfiles = [];
+let _lastPromocodes = [];
+let _lastPromoRedemptions = [];
+let _adminBlacklistRenderPage = 1;
+let _lastBlacklistEntries = [];
+
+function debounceAdminInput(fn, delayMs = 160) {
+    let timer = null;
+    return function (...args) {
+        if (timer) clearTimeout(timer);
+        timer = setTimeout(() => {
+            timer = null;
+            fn.apply(this, args);
+        }, delayMs);
+    };
+}
+
+function coalesceAdminFetch(key, runner) {
+    if (_adminInFlightFetches.has(key)) {
+        return _adminInFlightFetches.get(key);
+    }
+    const p = Promise.resolve()
+        .then(() => runner())
+        .finally(() => {
+            _adminInFlightFetches.delete(key);
+            _adminLastFetchAt.set(key, Date.now());
+        });
+    _adminInFlightFetches.set(key, p);
+    return p;
+}
+
+function isAdminFetchFresh(key, maxAgeMs = 8000) {
+    if (_adminInFlightFetches.has(key)) return true;
+    const ts = _adminLastFetchAt.get(key);
+    return typeof ts === 'number' && (Date.now() - ts) < maxAgeMs;
+}
+
+function renderAdminPaginationBar(anchorEl, key, totalItems, pageSize, currentPage, onPageChange) {
+    if (!anchorEl) return;
+    const hostParent = anchorEl.closest('.admin-table-wrapper') || anchorEl.parentElement;
+    if (!hostParent || !hostParent.parentElement) return;
+
+    const existing = hostParent.parentElement.querySelector(`.admin-pagination-bar[data-pagination-for="${key}"]`);
+    if (totalItems <= pageSize) {
+        if (existing) existing.remove();
+        return;
+    }
+
+    const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
+    const safePage = Math.min(Math.max(1, currentPage || 1), totalPages);
+    const startIdx = (safePage - 1) * pageSize + 1;
+    const endIdx = Math.min(totalItems, safePage * pageSize);
+
+    let bar = existing;
+    if (!bar) {
+        bar = document.createElement('div');
+        bar.className = 'admin-pagination-bar';
+        bar.setAttribute('data-pagination-for', key);
+        bar.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 14px;margin-top:10px;border-radius:10px;background:rgba(15,23,42,0.55);border:1px solid rgba(255,255,255,0.08);font-size:12.5px;color:var(--text-muted);flex-wrap:wrap;';
+        hostParent.insertAdjacentElement('afterend', bar);
+    }
+
+    bar.innerHTML = '';
+
+    const info = document.createElement('span');
+    info.textContent = `${startIdx}–${endIdx} / ${totalItems}`;
+    bar.appendChild(info);
+
+    const controls = document.createElement('div');
+    controls.style.cssText = 'display:flex;align-items:center;gap:8px;';
+
+    const makeBtn = (label, disabled, targetPage) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'btn btn-secondary';
+        btn.textContent = label;
+        btn.disabled = disabled;
+        btn.style.cssText = 'padding:5px 12px;font-size:12px;border-radius:7px;';
+        if (!disabled) {
+            btn.addEventListener('click', () => onPageChange(targetPage));
+        }
+        return btn;
+    };
+
+    const pageText = document.createElement('span');
+    pageText.style.cssText = 'font-weight:600;color:#e2e8f0;min-width:60px;text-align:center;';
+    pageText.textContent = `${safePage} / ${totalPages}`;
+
+    controls.appendChild(makeBtn('← Prev', safePage <= 1, safePage - 1));
+    controls.appendChild(pageText);
+    controls.appendChild(makeBtn('Next →', safePage >= totalPages, safePage + 1));
+    bar.appendChild(controls);
+}
+
 async function fetchAllLicenses() {
 
 
 
     if (!isAdmin()) return;
 
-
-
-
+    return coalesceAdminFetch('licenses', async () => {
 
 
 
     if (adminLicensesLoading) adminLicensesLoading.classList.remove('hidden');
-
-
-
-    if (adminLicensesTableBody) adminLicensesTableBody.innerHTML = '';
 
 
 
@@ -8045,11 +8130,15 @@ async function fetchAllLicenses() {
 
 
 
-        renderAdminLicenses(adminLicenses);
 
 
 
-        renderAdminLogs(adminLicenses);
+
+        renderAdminLicenses(adminLicenses, _adminLicensesRenderPage);
+
+
+
+        renderAdminLogs(adminLicenses, _adminLogsRenderPage);
 
 
 
@@ -8078,6 +8167,8 @@ async function fetchAllLicenses() {
 
 
     }
+
+    });
 
 
 
@@ -8128,9 +8219,7 @@ async function fetchActiveSessions() {
 
     if (!isAdmin()) return;
 
-
-
-
+    return coalesceAdminFetch('sessions', async () => {
 
 
 
@@ -8292,6 +8381,8 @@ async function fetchActiveSessions() {
 
     }
 
+    });
+
 
 
 }
@@ -8302,11 +8393,16 @@ async function fetchActiveSessions() {
 
 
 
-function renderActiveSessions(sessions) {
+function renderActiveSessions(sessions, page) {
 
 
 
     if (!adminSessionsTableBody) return;
+
+    _adminSessionsCache = Array.isArray(sessions) ? sessions : [];
+    if (typeof page === 'number' && page >= 1) {
+        _adminSessionsRenderPage = page;
+    }
 
 
 
@@ -8376,9 +8472,11 @@ function renderActiveSessions(sessions) {
 
     if (sessions.length === 0) {
 
-
+        _adminSessionsLastSig = '';
 
         adminSessionsTableBody.innerHTML = `<tr><td colspan="8" style="text-align: center; color: var(--text-muted); padding: 24px;">No active sessions found</td></tr>`;
+
+        renderAdminPaginationBar(adminSessionsTableBody, 'sessions', 0, ADMIN_PAGE_SIZE, 1);
 
 
 
@@ -8643,15 +8741,22 @@ function renderActiveSessions(sessions) {
 
 
 
-    adminSessionsTableBody.innerHTML = '';
+    const totalPages = Math.max(1, Math.ceil(enrichedSessions.length / ADMIN_PAGE_SIZE));
+    const currentPage = Math.min(Math.max(1, _adminSessionsRenderPage || 1), totalPages);
+    _adminSessionsRenderPage = currentPage;
 
+    const altsKeyCount = adminAltsData ? Object.keys(adminAltsData).length : 0;
+    const renderSig = `${currentPage}|${onlineCount}|${altsKeyCount}|${isOwner() ? 1 : 0}|` +
+        enrichedSessions.map(s => `${s.id}:${s.isOnline ? 1 : 0}:${s.totalMinutes}:${s.mc_username || ''}:${s.country || ''}`).join(';');
 
+    if (renderSig !== _adminSessionsLastSig || adminSessionsTableBody.children.length === 0) {
+        _adminSessionsLastSig = renderSig;
 
+        const pageStart = (currentPage - 1) * ADMIN_PAGE_SIZE;
+        const pageSessions = enrichedSessions.slice(pageStart, pageStart + ADMIN_PAGE_SIZE);
+        const _sessFrag = document.createDocumentFragment();
 
-
-
-
-    enrichedSessions.forEach(session => {
+        pageSessions.forEach(session => {
 
 
 
@@ -8871,7 +8976,7 @@ function renderActiveSessions(sessions) {
 
 
 
-            ? '<span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:#22c55e;margin-right:6px;box-shadow:0 0 8px #22c55e;animation:pulse 1.5s infinite alternate;"></span>'
+            ? '<span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:#22c55e;margin-right:6px;box-shadow:0 0 6px rgba(34,197,94,0.85);"></span>'
 
 
 
@@ -9131,11 +9236,18 @@ function renderActiveSessions(sessions) {
 
 
 
-        adminSessionsTableBody.appendChild(row);
+        _sessFrag.appendChild(row);
 
 
 
     });
+
+        adminSessionsTableBody.replaceChildren(_sessFrag);
+        renderAdminPaginationBar(adminSessionsTableBody, 'sessions', enrichedSessions.length, ADMIN_PAGE_SIZE, currentPage, (nextPage) => {
+            _adminSessionsLastSig = '';
+            renderActiveSessions(_adminSessionsCache, nextPage);
+        });
+    }
 
 
 
@@ -12091,6 +12203,8 @@ let adminCrashReportsLoading = false;
 async function fetchAdminCrashReports(showFeedback = false) {
     if (typeof hasFullAdminPanelAccess === 'function' && !hasFullAdminPanelAccess()) return;
 
+    return coalesceAdminFetch('crashes', async () => {
+
 
 
     try {
@@ -12158,6 +12272,8 @@ async function fetchAdminCrashReports(showFeedback = false) {
 
 
     }
+
+    });
 
 
 
@@ -12237,7 +12353,7 @@ function updateCrashBadges(count) {
 
 
 
-function renderAdminCrashReports() {
+function renderAdminCrashReports(page) {
 
 
 
@@ -12258,6 +12374,14 @@ function renderAdminCrashReports() {
 
 
     const filterText = (searchInput ? searchInput.value : "").toLowerCase().trim();
+
+    if (filterText !== _adminCrashesLastFilter) {
+        _adminCrashesLastFilter = filterText;
+        _adminCrashesRenderPage = 1;
+    }
+    if (typeof page === 'number' && page >= 1) {
+        _adminCrashesRenderPage = page;
+    }
 
 
 
@@ -12343,7 +12467,7 @@ function renderAdminCrashReports() {
 
         `;
 
-
+        renderAdminPaginationBar(tbody, 'crashes', 0, ADMIN_PAGE_SIZE, 1);
 
         return;
 
@@ -12357,11 +12481,14 @@ function renderAdminCrashReports() {
 
 
 
-    tbody.innerHTML = '';
+    const totalPages = Math.max(1, Math.ceil(filtered.length / ADMIN_PAGE_SIZE));
+    const currentPage = Math.min(Math.max(1, _adminCrashesRenderPage || 1), totalPages);
+    _adminCrashesRenderPage = currentPage;
+    const pageStart = (currentPage - 1) * ADMIN_PAGE_SIZE;
+    const pageItems = filtered.slice(pageStart, pageStart + ADMIN_PAGE_SIZE);
+    const _crashFrag = document.createDocumentFragment();
 
-
-
-    filtered.forEach(report => {
+    pageItems.forEach(report => {
 
 
 
@@ -12517,10 +12644,15 @@ function renderAdminCrashReports() {
 
 
 
-        tbody.appendChild(row);
+        _crashFrag.appendChild(row);
 
 
 
+    });
+
+    tbody.replaceChildren(_crashFrag);
+    renderAdminPaginationBar(tbody, 'crashes', filtered.length, ADMIN_PAGE_SIZE, currentPage, (nextPage) => {
+        renderAdminCrashReports(nextPage);
     });
 
 
@@ -13048,6 +13180,8 @@ window.setSupportFilterTab = setSupportFilterTab;
 async function fetchAdminSupportTickets(showFeedback = false) {
     if (typeof hasFullAdminPanelAccess === 'function' && !hasFullAdminPanelAccess()) return;
 
+    return coalesceAdminFetch('support', async () => {
+
 
 
     try {
@@ -13332,6 +13466,8 @@ async function fetchAdminSupportTickets(showFeedback = false) {
 
     }
 
+    });
+
 
 
 }
@@ -13530,7 +13666,7 @@ function renderAdminSupportTickets(force = false) {
 
 
 
-    container.innerHTML = '';
+    const _supFrag = document.createDocumentFragment();
 
 
 
@@ -13618,7 +13754,7 @@ function renderAdminSupportTickets(force = false) {
 
 
 
-            transition: all 0.2s ease;
+            transition: border-color 0.2s ease;
 
 
 
@@ -13678,7 +13814,7 @@ function renderAdminSupportTickets(force = false) {
 
 
 
-                    <img src="https://mc-heads.net/avatar/${encodeURIComponent(t.mc_username || 'Steve')}/42" alt="${mcUser}" 
+                    <img loading="lazy" decoding="async" src="https://mc-heads.net/avatar/${encodeURIComponent(t.mc_username || 'Steve')}/42" alt="${mcUser}" 
 
 
 
@@ -13902,11 +14038,13 @@ Close
 
 
 
-        container.appendChild(card);
+        _supFrag.appendChild(card);
 
 
 
     });
+
+    container.replaceChildren(_supFrag);
 
 
 
@@ -16342,16 +16480,18 @@ window.sendAdminStopMusic = sendAdminStopMusic;
 
 
 
-function renderAdminLicenses(licenses) {
+function renderAdminLicenses(licenses, page) {
 
+    const sourceList = Array.isArray(licenses) ? licenses : [];
+    _adminLicensesLastSource = sourceList;
 
-
-    adminLicensesTableBody.innerHTML = '';
-
-
+    const totalPages = Math.max(1, Math.ceil(sourceList.length / ADMIN_PAGE_SIZE));
+    const requestedPage = (typeof page === 'number' && page >= 1) ? page : _adminLicensesRenderPage;
+    _adminLicensesRenderPage = Math.min(Math.max(1, requestedPage), totalPages);
+    const currentPage = _adminLicensesRenderPage;
 
     const liveTotalCountEl = document.getElementById('admin-total-count');
-    if (liveTotalCountEl) liveTotalCountEl.textContent = licenses.length;
+    if (liveTotalCountEl) liveTotalCountEl.textContent = sourceList.length;
 
 
 
@@ -16359,7 +16499,9 @@ function renderAdminLicenses(licenses) {
 
 
 
-    if (licenses.length === 0) {
+    if (sourceList.length === 0) {
+
+        adminLicensesTableBody.innerHTML = '';
 
 
 
@@ -16373,7 +16515,7 @@ function renderAdminLicenses(licenses) {
 
         adminLicensesTableBody.appendChild(row);
 
-
+        renderAdminPaginationBar(adminLicensesTableBody, 'licenses', 0, ADMIN_PAGE_SIZE, 1);
 
         return;
 
@@ -16387,7 +16529,11 @@ function renderAdminLicenses(licenses) {
 
 
 
-    licenses.forEach(lic => {
+    const pageStart = (currentPage - 1) * ADMIN_PAGE_SIZE;
+    const pageItems = sourceList.slice(pageStart, pageStart + ADMIN_PAGE_SIZE);
+    const _licFrag = document.createDocumentFragment();
+
+    pageItems.forEach(lic => {
 
 
 
@@ -16627,10 +16773,15 @@ function renderAdminLicenses(licenses) {
 
 
 
-        adminLicensesTableBody.appendChild(tr);
+        _licFrag.appendChild(tr);
 
 
 
+    });
+
+    adminLicensesTableBody.replaceChildren(_licFrag);
+    renderAdminPaginationBar(adminLicensesTableBody, 'licenses', sourceList.length, ADMIN_PAGE_SIZE, currentPage, (nextPage) => {
+        renderAdminLicenses(_adminLicensesLastSource, nextPage);
     });
 
 
@@ -16939,7 +17090,7 @@ function filterAdminLicenses() {
 
 
 
-    renderAdminLicenses(filtered);
+    renderAdminLicenses(filtered, 1);
 
 
 
@@ -16951,15 +17102,25 @@ function filterAdminLicenses() {
 
 
 
-function renderAdminLogs(licenses) {
+function renderAdminLogs(licenses, page) {
 
+    const sourceList = Array.isArray(licenses) ? licenses : [];
+    _adminLogsSource = sourceList;
 
+    if (typeof page === 'number' && page >= 1) {
+        _adminLogsRenderPage = page;
+    }
 
     if (!adminLogsTableBody) return;
 
+    const logsPanel = document.getElementById('admin-subpanel-logs');
+    if (!logsPanel || logsPanel.classList.contains('hidden')) {
+        _adminLogsDirty = true;
+        renderAdminPaginationBar(adminLogsTableBody, 'logs', 0, ADMIN_PAGE_SIZE, 1);
+        return;
+    }
 
-
-    adminLogsTableBody.innerHTML = '';
+    _adminLogsDirty = false;
 
 
 
@@ -16979,7 +17140,7 @@ function renderAdminLogs(licenses) {
 
 
 
-    licenses.forEach(lic => {
+    sourceList.forEach(lic => {
 
 
 
@@ -17305,7 +17466,7 @@ function renderAdminLogs(licenses) {
 
         adminLogsTableBody.innerHTML = `<tr><td colspan="4" style="text-align: center; color: var(--text-muted); padding: 24px;">No activities found</td></tr>`;
 
-
+        renderAdminPaginationBar(adminLogsTableBody, 'logs', 0, ADMIN_PAGE_SIZE, 1);
 
         return;
 
@@ -17319,7 +17480,14 @@ function renderAdminLogs(licenses) {
 
 
 
-    logs.forEach(log => {
+    const totalPages = Math.max(1, Math.ceil(logs.length / ADMIN_PAGE_SIZE));
+    const currentPage = Math.min(Math.max(1, _adminLogsRenderPage || 1), totalPages);
+    _adminLogsRenderPage = currentPage;
+    const pageStart = (currentPage - 1) * ADMIN_PAGE_SIZE;
+    const pageLogs = logs.slice(pageStart, pageStart + ADMIN_PAGE_SIZE);
+    const _logsFrag = document.createDocumentFragment();
+
+    pageLogs.forEach(log => {
 
 
 
@@ -17351,10 +17519,15 @@ function renderAdminLogs(licenses) {
 
 
 
-        adminLogsTableBody.appendChild(tr);
+        _logsFrag.appendChild(tr);
 
 
 
+    });
+
+    adminLogsTableBody.replaceChildren(_logsFrag);
+    renderAdminPaginationBar(adminLogsTableBody, 'logs', logs.length, ADMIN_PAGE_SIZE, currentPage, (nextPage) => {
+        renderAdminLogs(_adminLogsSource, nextPage);
     });
 
 
@@ -17415,7 +17588,7 @@ function filterAdminLogs() {
 
 
 
-    renderAdminLogs(filteredLicenses);
+    renderAdminLogs(filteredLicenses, 1);
 
 
 
@@ -21088,9 +21261,7 @@ async function fetchProfilesForAdmin() {
 
     if (!isAdmin()) return;
 
-
-
-
+    return coalesceAdminFetch('profiles', async () => {
 
 
 
@@ -21136,9 +21307,13 @@ async function fetchProfilesForAdmin() {
 
         allUserProfiles = await res.json();
 
+        _adminUsersModalDirty = true;
 
-
-        renderDropdownUsers(allUserProfiles);
+        const userSelModal = document.getElementById('user-selection-modal');
+        if (userSelModal && !userSelModal.classList.contains('hidden')) {
+            renderDropdownUsers(allUserProfiles, true);
+            _adminUsersModalDirty = false;
+        }
 
 
 
@@ -21156,6 +21331,8 @@ async function fetchProfilesForAdmin() {
 
     }
 
+    });
+
 
 
 }
@@ -21166,23 +21343,25 @@ async function fetchProfilesForAdmin() {
 
 
 
-function renderDropdownUsers(profiles) {
+function renderDropdownUsers(profiles, resetLimit = true) {
 
 
 
     if (!adminUserOptionsList) return;
 
+    const list = Array.isArray(profiles) ? profiles : [];
+    _lastDropdownProfiles = list;
+    if (resetLimit !== false) {
+        _adminUsersModalLimit = 60;
+    }
 
 
-    adminUserOptionsList.innerHTML = '';
 
 
 
-    
 
 
-
-    if (profiles.length === 0) {
+    if (list.length === 0) {
 
 
 
@@ -21202,7 +21381,10 @@ function renderDropdownUsers(profiles) {
 
 
 
-    profiles.forEach(profile => {
+    const visibleProfiles = list.slice(0, _adminUsersModalLimit);
+    const _userFrag = document.createDocumentFragment();
+
+    visibleProfiles.forEach(profile => {
 
 
 
@@ -21226,7 +21408,7 @@ function renderDropdownUsers(profiles) {
 
 
 
-            <img src="${initialAvatar}" alt="Avatar" data-discord-id="${did}" onerror="handleAvatarError(this, '${did}')">
+            <img loading="lazy" decoding="async" src="${initialAvatar}" alt="Avatar" data-discord-id="${did}" onerror="handleAvatarError(this, '${did}')">
 
 
 
@@ -21266,11 +21448,27 @@ function renderDropdownUsers(profiles) {
 
 
 
-        adminUserOptionsList.appendChild(option);
+        _userFrag.appendChild(option);
 
 
 
     });
+
+    if (list.length > _adminUsersModalLimit) {
+        const moreBtn = document.createElement('button');
+        moreBtn.type = 'button';
+        moreBtn.className = 'btn btn-secondary';
+        moreBtn.style.cssText = 'grid-column:1/-1;width:100%;margin-top:8px;padding:8px 12px;font-size:12.5px;';
+        moreBtn.textContent = `Show more users (${list.length - _adminUsersModalLimit} remaining)`;
+        moreBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            _adminUsersModalLimit += 60;
+            renderDropdownUsers(_lastDropdownProfiles, false);
+        });
+        _userFrag.appendChild(moreBtn);
+    }
+
+    adminUserOptionsList.replaceChildren(_userFrag);
 
 
 
@@ -21498,7 +21696,8 @@ async function openUserSelectionModal(e) {
 
 
 
-    renderDropdownUsers(allUserProfiles);
+    renderDropdownUsers(allUserProfiles, true);
+    _adminUsersModalDirty = false;
 
 
 
@@ -21775,6 +21974,8 @@ async function fetchBlacklistEntries() {
 
     if (!isAdmin()) return;
 
+    return coalesceAdminFetch('blacklist', async () => {
+
 
 
     const tableBody = document.getElementById('admin-blacklist-table-body');
@@ -21843,6 +22044,8 @@ async function fetchBlacklistEntries() {
 
     }
 
+    });
+
 
 
 }
@@ -21853,7 +22056,7 @@ async function fetchBlacklistEntries() {
 
 
 
-function renderBlacklistEntries(entries) {
+function renderBlacklistEntries(entries, page) {
 
 
 
@@ -21863,23 +22066,25 @@ function renderBlacklistEntries(entries) {
 
     if (!tableBody) return;
 
+    const list = Array.isArray(entries) ? entries : [];
+    _lastBlacklistEntries = list;
+    if (typeof page === 'number' && page >= 1) {
+        _adminBlacklistRenderPage = page;
+    }
 
 
-    tableBody.innerHTML = '';
 
 
 
 
 
-
-
-    if (!entries || entries.length === 0) {
+    if (list.length === 0) {
 
 
 
         tableBody.innerHTML = `<tr><td colspan="5" style="text-align: center; color: var(--text-muted); padding: 20px;">No blocked records found</td></tr>`;
 
-
+        renderAdminPaginationBar(tableBody, 'blacklist', 0, ADMIN_PAGE_SIZE, 1);
 
         return;
 
@@ -21893,7 +22098,14 @@ function renderBlacklistEntries(entries) {
 
 
 
-    entries.forEach(item => {
+    const totalPages = Math.max(1, Math.ceil(list.length / ADMIN_PAGE_SIZE));
+    const currentPage = Math.min(Math.max(1, _adminBlacklistRenderPage || 1), totalPages);
+    _adminBlacklistRenderPage = currentPage;
+    const pageStart = (currentPage - 1) * ADMIN_PAGE_SIZE;
+    const pageItems = list.slice(pageStart, pageStart + ADMIN_PAGE_SIZE);
+    const _blFrag = document.createDocumentFragment();
+
+    pageItems.forEach(item => {
 
 
 
@@ -21969,10 +22181,15 @@ function renderBlacklistEntries(entries) {
 
 
 
-        tableBody.appendChild(row);
+        _blFrag.appendChild(row);
 
 
 
+    });
+
+    tableBody.replaceChildren(_blFrag);
+    renderAdminPaginationBar(tableBody, 'blacklist', list.length, ADMIN_PAGE_SIZE, currentPage, (nextPage) => {
+        renderBlacklistEntries(_lastBlacklistEntries, nextPage);
     });
 
 
@@ -22384,6 +22601,16 @@ function switchAdminSubTab(e, panelId) {
 
 
 
+    } else if (panelId === 'admin-subpanel-logs') {
+
+
+
+        if (_adminLogsDirty || (adminLogsTableBody && adminLogsTableBody.children.length === 0)) {
+            renderAdminLogs(_adminLogsSource.length ? _adminLogsSource : adminLicenses, _adminLogsRenderPage);
+        }
+
+
+
     } else if (panelId === 'admin-subpanel-crashes') {
 
 
@@ -22710,14 +22937,18 @@ function onLanguageChanged() {
 
 
 
-// Auto-refresh active sessions, telemetry, and crash reports every 30s when Admin Panel is visible in foreground
+// Auto-refresh active sessions, telemetry, and crash reports every 30s ONLY when Admin Panel is actually visible
 setInterval(() => {
     if (document.hidden) return;
     if (typeof isAdmin === "function" && isAdmin() && currentUser) {
+        const dashPage = document.getElementById('dashboard-page');
         const adminTab = document.getElementById('tab-content-admin');
+        if (!dashPage || dashPage.classList.contains('hidden') || !adminTab || adminTab.classList.contains('hidden')) {
+            return;
+        }
         const sessPanel = document.getElementById('admin-subpanel-sessions');
         const crashPanel = document.getElementById('admin-subpanel-crashes');
-        if ((adminTab && !adminTab.classList.contains('hidden')) || (sessPanel && !sessPanel.classList.contains('hidden'))) {
+        if (sessPanel && !sessPanel.classList.contains('hidden')) {
             fetchActiveSessions();
         }
         if (crashPanel && !crashPanel.classList.contains('hidden')) {
@@ -22726,11 +22957,16 @@ setInterval(() => {
     }
 }, 30000);
 
-// Auto-refresh live support tickets every 15s ONLY when support tab is visible
+// Auto-refresh live support tickets every 15s ONLY when dashboard + admin + support tab are visible
 setInterval(() => {
     if (document.hidden) return;
     if (typeof isAdmin === "function" && isAdmin() && currentUser) {
+        const dashPage = document.getElementById('dashboard-page');
+        const adminTab = document.getElementById('tab-content-admin');
         const supPanel = document.getElementById('admin-subpanel-support');
+        if (!dashPage || dashPage.classList.contains('hidden') || !adminTab || adminTab.classList.contains('hidden')) {
+            return;
+        }
         if (supPanel && !supPanel.classList.contains('hidden')) {
             fetchAdminSupportTickets();
         }
@@ -24206,9 +24442,7 @@ async function fetchAdminPromocodes() {
 
     if (!isAdmin()) return;
 
-
-
-
+    return coalesceAdminFetch('promocodes', async () => {
 
 
 
@@ -24294,6 +24528,8 @@ async function fetchAdminPromocodes() {
 
     }
 
+    });
+
 
 
 }
@@ -24308,7 +24544,12 @@ window.fetchAdminPromocodes = fetchAdminPromocodes;
 
 
 
-function renderAdminPromocodes(promocodes, redemptions) {
+function renderAdminPromocodes(promocodes, redemptions, redemptionPage = 1) {
+
+    const promoList = Array.isArray(promocodes) ? promocodes : [];
+    const redemptionList = Array.isArray(redemptions) ? redemptions : [];
+    _lastPromocodes = promoList;
+    _lastPromoRedemptions = redemptionList;
 
 
 
@@ -24317,6 +24558,12 @@ function renderAdminPromocodes(promocodes, redemptions) {
 
 
     const redemptionsBody = document.getElementById('admin-promo-redemptions-table-body');
+
+    const redemptionCountMap = new Map();
+    for (let i = 0; i < redemptionList.length; i++) {
+        const c = redemptionList[i].code;
+        redemptionCountMap.set(c, (redemptionCountMap.get(c) || 0) + 1);
+    }
 
 
 
@@ -24328,11 +24575,7 @@ function renderAdminPromocodes(promocodes, redemptions) {
 
 
 
-        promosBody.innerHTML = '';
-
-
-
-        if (promocodes.length === 0) {
+        if (promoList.length === 0) {
 
 
 
@@ -24342,17 +24585,13 @@ function renderAdminPromocodes(promocodes, redemptions) {
 
         } else {
 
+            const _promoFrag = document.createDocumentFragment();
 
-
-            promocodes.forEach(p => {
-
-
-
-                const codeRedemptions = redemptions.filter(r => r.code === p.code);
+            promoList.forEach(p => {
 
 
 
-                const count = codeRedemptions.length;
+                const count = redemptionCountMap.get(p.code) || 0;
 
 
 
@@ -24420,11 +24659,13 @@ function renderAdminPromocodes(promocodes, redemptions) {
 
 
 
-                promosBody.appendChild(tr);
+                _promoFrag.appendChild(tr);
 
 
 
             });
+
+            promosBody.replaceChildren(_promoFrag);
 
 
 
@@ -24444,23 +24685,25 @@ function renderAdminPromocodes(promocodes, redemptions) {
 
 
 
-        redemptionsBody.innerHTML = '';
-
-
-
-        if (redemptions.length === 0) {
+        if (redemptionList.length === 0) {
 
 
 
             redemptionsBody.innerHTML = `<tr><td colspan="3" style="text-align: center; color: var(--text-muted); padding: 24px;">No redemptions found</td></tr>`;
 
+            renderAdminPaginationBar(redemptionsBody, 'promoRedemptions', 0, ADMIN_PAGE_SIZE, 1);
+
 
 
         } else {
 
+            const totalPages = Math.max(1, Math.ceil(redemptionList.length / ADMIN_PAGE_SIZE));
+            const currentPage = Math.min(Math.max(1, redemptionPage || 1), totalPages);
+            const pageStart = (currentPage - 1) * ADMIN_PAGE_SIZE;
+            const pageItems = redemptionList.slice(pageStart, pageStart + ADMIN_PAGE_SIZE);
+            const _redFrag = document.createDocumentFragment();
 
-
-            redemptions.forEach(r => {
+            pageItems.forEach(r => {
 
 
 
@@ -24492,10 +24735,15 @@ function renderAdminPromocodes(promocodes, redemptions) {
 
 
 
-                redemptionsBody.appendChild(tr);
+                _redFrag.appendChild(tr);
 
 
 
+            });
+
+            redemptionsBody.replaceChildren(_redFrag);
+            renderAdminPaginationBar(redemptionsBody, 'promoRedemptions', redemptionList.length, ADMIN_PAGE_SIZE, currentPage, (nextPage) => {
+                renderAdminPromocodes(_lastPromocodes, _lastPromoRedemptions, nextPage);
             });
 
 
@@ -27360,104 +27608,52 @@ function initInteractiveCardEffects() {
 
 
     cards.forEach((card) => {
+        // Admin panel and dashboard glass-panels have large subtrees or are handled by dash.js
+        if (card.closest('#tab-content-admin') || (card.classList.contains('glass-panel') && card.closest('#dashboard-page'))) {
+            return;
+        }
 
+        let rafId = 0;
+        let lastX = 0;
+        let lastY = 0;
 
-
-        card.addEventListener('mousemove', (e) => {
-
-
-
+        const applyCardMove = () => {
+            rafId = 0;
             const rect = card.getBoundingClientRect();
-
-
-
-            const x = e.clientX - rect.left;
-
-
-
-            const y = e.clientY - rect.top;
-
-
+            const x = lastX - rect.left;
+            const y = lastY - rect.top;
 
             card.style.setProperty('--mouse-x', `${x}px`);
-
-
-
             card.style.setProperty('--mouse-y', `${y}px`);
 
-
-
-
-
-
-
-            // Apply 3D Perspective Tilt on Creator Showcase Card
-
-
-
             if (card.classList.contains('dqrkis-team-card')) {
-
-
-
                 const centerX = rect.width / 2;
-
-
-
                 const centerY = rect.height / 2;
-
-
-
                 const rotateX = ((y - centerY) / centerY) * -9;
-
-
-
                 const rotateY = ((x - centerX) / centerX) * 9;
-
-
-
                 card.style.transform = `perspective(1000px) rotateX(${rotateX.toFixed(2)}deg) rotateY(${rotateY.toFixed(2)}deg) translateZ(6px)`;
-
-
-
             }
+        };
 
-
-
-        });
-
-
-
-
-
-
+        card.addEventListener('mousemove', (e) => {
+            lastX = e.clientX;
+            lastY = e.clientY;
+            if (!rafId) {
+                rafId = requestAnimationFrame(applyCardMove);
+            }
+        }, { passive: true });
 
         card.addEventListener('mouseleave', () => {
-
-
-
-            card.style.removeProperty('--mouse-x');
-
-
-
-            card.style.removeProperty('--mouse-y');
-
-
-
-            if (card.classList.contains('dqrkis-team-card')) {
-
-
-
-                card.style.transform = 'perspective(1000px) rotateX(0deg) rotateY(0deg) translateZ(0)';
-
-
-
+            if (rafId) {
+                cancelAnimationFrame(rafId);
+                rafId = 0;
             }
-
-
-
+            card.style.removeProperty('--mouse-x');
+            card.style.removeProperty('--mouse-y');
+            if (card.classList.contains('dqrkis-team-card')) {
+                card.style.transform = 'perspective(1000px) rotateX(0deg) rotateY(0deg) translateZ(0)';
+            }
         });
-
-
 
     });
 
@@ -27721,15 +27917,25 @@ function initNavbarScroll() {
 
 
 
-    const update = () => navbar.classList.toggle('is-scrolled', window.scrollY > 24);
+    let scrollRaf = 0;
+    let lastScrolled = null;
 
-
+    const update = () => {
+        scrollRaf = 0;
+        const scrolled = window.scrollY > 24;
+        if (scrolled !== lastScrolled) {
+            lastScrolled = scrolled;
+            navbar.classList.toggle('is-scrolled', scrolled);
+        }
+    };
 
     update();
 
-
-
-    window.addEventListener('scroll', update, { passive: true });
+    window.addEventListener('scroll', () => {
+        if (!scrollRaf) {
+            scrollRaf = requestAnimationFrame(update);
+        }
+    }, { passive: true });
 
 
 
@@ -29944,6 +30150,7 @@ window.removedAdminDiscordIds = removedAdminDiscordIds;
 async function fetchSupabaseAdminsList() {
     if (typeof hasFullAdminPanelAccess === 'function' && !hasFullAdminPanelAccess()) return;
     if (!isAdmin()) return;
+    return coalesceAdminFetch('admins', async () => {
     try {
         const { data: admins, error } = await supabaseClient
             .from('admins')
@@ -29956,6 +30163,7 @@ async function fetchSupabaseAdminsList() {
         console.warn("[AdminStaff] Could not fetch admins table:", e);
     }
     renderAdminStaffPanel();
+    });
 }
 
 function renderAdminStaffPanel() {

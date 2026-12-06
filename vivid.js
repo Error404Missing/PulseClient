@@ -25,7 +25,8 @@
     scrollFrame = 0;
     const max = document.documentElement.scrollHeight - window.innerHeight;
     const y = window.scrollY || window.pageYOffset || 0;
-    bar.style.width = (max > 0 ? Math.min(100, (y / max) * 100) : 0) + "%";
+    const ratio = max > 0 ? Math.min(1, Math.max(0, y / max)) : 0;
+    bar.style.transform = "scaleX(" + ratio.toFixed(4) + ")";
   };
   const queueProgress = () => {
     if (scrollFrame) return;
@@ -66,18 +67,29 @@
     }
   };
 
+  const landingPage = document.getElementById("landing-page");
+
   const track = (el) => {
     if (!el) return;
+    let lastClientX = 0;
+    let lastClientY = 0;
     el.addEventListener(
       "pointermove",
       (e) => {
         if (root.classList.contains("px-perf")) return;
-        const r = el.getBoundingClientRect();
-        if (!r.width || !r.height) return;
+        if (landingPage && landingPage.classList.contains("hidden")) return;
+        lastClientX = e.clientX;
+        lastClientY = e.clientY;
         target = el;
-        nextX = ((e.clientX - r.left) / r.width) * 100;
-        nextY = ((e.clientY - r.top) / r.height) * 100;
-        if (!raf) raf = requestAnimationFrame(apply);
+        if (raf) return;
+        raf = requestAnimationFrame(() => {
+          if (!target) { raf = 0; return; }
+          const r = target.getBoundingClientRect();
+          if (!r.width || !r.height) { raf = 0; return; }
+          nextX = ((lastClientX - r.left) / r.width) * 100;
+          nextY = ((lastClientY - r.top) / r.height) * 100;
+          apply();
+        });
       },
       { passive: true }
     );
