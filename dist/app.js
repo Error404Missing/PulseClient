@@ -6954,7 +6954,19 @@ function switchDashTab(event, tabId, shouldScroll = true) {
 
 
 
-        }} else if (tabId === 'tab-faq') {
+        }} else if (tabId === 'tab-capes') {
+
+        const pane = document.getElementById('tab-content-capes');
+
+        if (pane) pane.classList.remove('hidden');
+
+        if (typeof window.refreshCapesStudio === 'function') {
+
+            window.refreshCapesStudio();
+
+        }
+
+    } else if (tabId === 'tab-faq') {
 
 
 
