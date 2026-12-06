@@ -11,7 +11,7 @@
     return { accessToken, expiresAt: Math.floor(Date.now() / 1000) + expiresIn };
   }
 
-  function decodeJwtUser(token) {
+  function decodeJwtClaims(token) {
     try {
       const payloadPart = token.split('.')[1];
       const b64 = payloadPart.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((payloadPart.length + 3) % 4);
@@ -19,18 +19,27 @@
       const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
       const claims = JSON.parse(new TextDecoder().decode(bytes));
       if (claims.exp && claims.exp < Math.floor(Date.now() / 1000)) return null;
-      return {
-        id: claims.sub,
-        email: claims.email || '',
-        discord_id: claims.discord_id || claims.user_metadata?.sub || '',
-        role: 'authenticated',
-        user_metadata: claims.user_metadata || {},
-        app_metadata: claims.app_metadata || {},
-        identities: claims.identities || [],
-      };
+      return claims;
     } catch {
       return null;
     }
+  }
+
+  function claimsToUser(claims) {
+    if (!claims) return null;
+    return {
+      id: claims.sub,
+      email: claims.email || '',
+      discord_id: claims.discord_id || claims.user_metadata?.sub || '',
+      role: 'authenticated',
+      user_metadata: claims.user_metadata || {},
+      app_metadata: claims.app_metadata || {},
+      identities: claims.identities || [],
+    };
+  }
+
+  function decodeJwtUser(token) {
+    return claimsToUser(decodeJwtClaims(token));
   }
 
   function encodeVal(v) {
@@ -49,12 +58,18 @@
         if (!raw) return null;
         const obj = JSON.parse(raw);
         if (!obj?.access_token) return null;
-        const user = decodeJwtUser(obj.access_token);
+        const claims = decodeJwtClaims(obj.access_token);
+        const user = claimsToUser(claims);
         if (!user) {
           localStorage.removeItem(SESSION_KEY);
           return null;
         }
-        return { access_token: obj.access_token, token_type: 'bearer', user };
+        return {
+          access_token: obj.access_token,
+          token_type: 'bearer',
+          expires_at: typeof claims.exp === 'number' ? claims.exp : undefined,
+          user,
+        };
       } catch {
         return null;
       }

@@ -276,6 +276,7 @@
       "telemetry.actions": "Control",
       "dash.totalPlaytimeLabel": "Total Playtime",
       "dash.topServerLabel": "Top Server",
+      "admin.totalOnline": "Total Online:",
       "admin.totalOnlineHtml": "Total Online: <span id=\"admin-sessions-count\">0</span>",
       "admin.totalFoundHtml": "Total Found: <span id=\"admin-total-count\">0</span>",
       "admin.logTitle": "Activity Log",
@@ -545,7 +546,8 @@
     ["#admin-subpanel-licenses .admin-header h3", "admin.manageTitle"],
     ["#admin-subpanel-sessions .admin-header h3", "admin.telemetryTitle"],
     ["#admin-licenses-loading", "admin.loading", "textLast"],
-    [".admin-count", "admin.totalFound", "prefix"],
+    ["#admin-subpanel-licenses .admin-count", "admin.totalFound", "prefix"],
+    ["#admin-subpanel-sessions .admin-count", "admin.totalOnline", "prefix"],
     ["#license-info-modal h3", "admin.modalTitle"],
     ["#user-selection-modal h3", "admin.userModalTitle"],
     [".px-footer-bottom p", "footer.text"]
@@ -612,9 +614,18 @@
         const k = el.getAttribute("data-i18n");
         if (k && TRANSLATIONS.en[k]) el.textContent = t(k);
       });
+      const preservedCounts = {};
+      ["admin-sessions-count", "admin-total-count"].forEach((id) => {
+        const span = document.getElementById(id);
+        if (span && span.textContent) preservedCounts[id] = span.textContent;
+      });
       document.querySelectorAll("[data-i18n-html]").forEach((el) => {
         const k = el.getAttribute("data-i18n-html");
         if (k && TRANSLATIONS.en[k]) el.innerHTML = t(k);
+      });
+      Object.entries(preservedCounts).forEach(([id, val]) => {
+        const span = document.getElementById(id);
+        if (span) span.textContent = val;
       });
       document.querySelectorAll("[data-i18n-placeholder]").forEach((el) => {
         const k = el.getAttribute("data-i18n-placeholder");

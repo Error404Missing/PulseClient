@@ -610,7 +610,7 @@ function recordServerTime(serverMs) {
 
 
 
-function extractServerTimeFromResponse(res) {
+function extractServerTimeFromResponse(res, options = {}) {
 
 
 
@@ -619,6 +619,13 @@ function extractServerTimeFromResponse(res) {
 
 
     try {
+
+
+
+        if (options.skipIfAged !== false) {
+            const ageHdr = parseInt(res.headers.get('age') || '0', 10);
+            if (!isNaN(ageHdr) && ageHdr > 5) return;
+        }
 
 
 
@@ -634,7 +641,7 @@ function extractServerTimeFromResponse(res) {
 
 
 
-            if (!isNaN(parsed) && parsed > 0) {
+            if (!isNaN(parsed) && parsed > 1700000000000) {
 
 
 
@@ -654,30 +661,14 @@ function extractServerTimeFromResponse(res) {
 
 
 
-        const dateHeader = res.headers.get('date');
-
-
-
-        if (dateHeader) {
-
-
-
-            const d = new Date(dateHeader).getTime();
-
-
-
-            if (!isNaN(d) && d > 0) {
-
-
-
-                recordServerTime(d);
-
-
-
+        if (options.allowDateHeader === true && !hasServerTimeSync) {
+            const dateHeader = res.headers.get('date');
+            if (dateHeader) {
+                const d = new Date(dateHeader).getTime();
+                if (!isNaN(d) && d > 1700000000000) {
+                    recordServerTime(d);
+                }
             }
-
-
-
         }
 
 
@@ -851,11 +842,11 @@ async function pulseApiFetch(urlOrPath, options = {}) {
 
 
 
-        const res = await pulseApiFetch('/status');
+        const res = await pulseApiFetch('/status', { cache: 'no-store' });
 
 
 
-        extractServerTimeFromResponse(res);
+        extractServerTimeFromResponse(res, { allowDateHeader: false });
 
 
 
@@ -6999,12 +6990,23 @@ function switchDashTab(event, tabId, shouldScroll = true) {
 
         }
 
-        // Warm KPI stats once if subpanel wasn't licenses and cache is empty/stale
+        // Warm KPI stats once if subpanel wasn't their own tab and cache is empty/stale
         if (savedSubtab !== 'admin-subpanel-licenses' && !isAdminFetchFresh('licenses', 20000)) {
             fetchAdminLicenses();
         }
+        if (typeof hasFullAdminPanelAccess === 'function' && hasFullAdminPanelAccess()) {
+            if (savedSubtab !== 'admin-subpanel-sessions' && !isAdminFetchFresh('sessions', 15000)) {
+                fetchActiveSessions();
+            }
+            if (savedSubtab !== 'admin-subpanel-blacklist' && !isAdminFetchFresh('blacklist', 30000)) {
+                fetchBlacklistEntries();
+            }
+        }
         if (allUserProfiles.length === 0 && !isAdminFetchFresh('profiles', 60000)) {
             fetchProfilesForAdmin();
+        }
+        if (typeof updateAdminKpiStats === 'function') {
+            updateAdminKpiStats();
         }
 
 
@@ -8001,9 +8003,16 @@ function coalesceAdminFetch(key, runner) {
     }
     const p = Promise.resolve()
         .then(() => runner())
+        .then((res) => {
+            if (res !== false) _adminLastFetchAt.set(key, Date.now());
+            else _adminLastFetchAt.delete(key);
+            return res;
+        }, (err) => {
+            _adminLastFetchAt.delete(key);
+            throw err;
+        })
         .finally(() => {
             _adminInFlightFetches.delete(key);
-            _adminLastFetchAt.set(key, Date.now());
         });
     _adminInFlightFetches.set(key, p);
     return p;
@@ -8227,175 +8236,92 @@ window.lastFetchedSessions = [];
 async function fetchActiveSessions() {
     if (typeof hasFullAdminPanelAccess === 'function' && !hasFullAdminPanelAccess()) return;
 
-
-
     if (!isAdmin()) return;
 
     return coalesceAdminFetch('sessions', async () => {
 
-
-
     const isFirstLoad = !adminSessionsTableBody || adminSessionsTableBody.children.length === 0;
-
-
 
     if (isFirstLoad && adminSessionsLoading) adminSessionsLoading.classList.remove('hidden');
 
-
-
-
-
-
-
     try {
+        try {
+            await ensureFreshSession();
+        } catch (_) {}
 
-
+        const sessUrl = `${supabaseUrl}/rest/v1/client_sessions?select=id,license_key,mc_username,hwid,ip_address,country,os_name,started_at,last_heartbeat,duration_minutes&order=last_heartbeat.desc&limit=100`;
+        const makeSessFetch = () => fetch(sessUrl, {
+            headers: {
+                "apikey": supabaseKey,
+                "Authorization": `Bearer ${getPulseAuthBearer()}`,
+                "Content-Type": "application/json"
+            },
+            cache: "no-store"
+        });
 
         // Parallel fetch for sessions and alts/playtime intelligence
-
-
-
         const [sessRes, altsRes] = await Promise.allSettled([
-
-
-
-            fetch(`${supabaseUrl}/rest/v1/client_sessions?select=id,license_key,mc_username,hwid,ip_address,country,os_name,started_at,last_heartbeat,duration_minutes&order=last_heartbeat.desc&limit=100`, {
-
-
-
-                headers: {
-
-
-
-                    "apikey": supabaseKey,
-
-
-
-                    "Authorization": `Bearer ${getPulseAuthBearer()}`,
-
-
-
-                    "Content-Type": "application/json"
-
-
-
-                },
-
-
-
-                cache: "no-store"
-
-
-
-            }),
-
-
-
+            makeSessFetch(),
             pulseApiFetch('https://api.pulseclient.xyz/admin/alts-detect')
-
-
-
         ]);
 
-
-
-
-
-
-
         if (altsRes.status === 'fulfilled' && altsRes.value && altsRes.value.ok) {
-
-
-
             try {
-
-
-
-                extractServerTimeFromResponse(altsRes.value);
-
-
-
                 const altsJson = await altsRes.value.json();
-
-
-
                 if (altsJson && altsJson.server_time) {
-
-
-
                     recordServerTime(altsJson.server_time);
-
-
-
                 }
-
-
-
                 if (altsJson && altsJson.status === 'success') {
-
-
-
                     adminAltsData = altsJson.users || {};
-
-
-
                 }
-
-
-
             } catch (e) {}
-
-
-
         }
 
+        let sessResponse = sessRes.status === 'fulfilled' ? sessRes.value : null;
 
-
-
-
-
-
-        if (sessRes.status === 'fulfilled' && sessRes.value && sessRes.value.ok) {
-
-
-
-            const data = await sessRes.value.json();
-
-
-
-            window.lastFetchedSessions = data || [];
-
-
-
-            renderActiveSessions(data || []);
-
-
-
+        if (sessResponse && sessResponse.status === 401) {
+            const refreshed = await ensureFreshSession(true);
+            if (refreshed && refreshed.access_token) {
+                sessResponse = await makeSessFetch();
+            } else {
+                handleExpiredSession();
+                return false;
+            }
         }
 
+        if (!sessResponse) {
+            throw (sessRes.reason || new Error('Network error loading active sessions'));
+        }
 
+        extractServerTimeFromResponse(sessResponse, { allowDateHeader: true });
+
+        if (!sessResponse.ok) {
+            const errText = await sessResponse.text().catch(() => '');
+            throw new Error(`HTTP ${sessResponse.status}${errText ? ': ' + errText.slice(0, 140) : ''}`);
+        }
+
+        const data = await sessResponse.json();
+        window.lastFetchedSessions = Array.isArray(data) ? data : [];
+        renderActiveSessions(window.lastFetchedSessions);
+        return true;
 
     } catch (err) {
-
-
-
-        console.error("Error fetching active sessions:", err.message);
-
-
+        const errMsg = (err && err.message) ? err.message : String(err || 'Network error');
+        console.error("Error fetching active sessions:", errMsg);
+        if (_adminSessionsCache.length === 0 && adminSessionsTableBody) {
+            adminSessionsTableBody.innerHTML = `<tr><td colspan="9" style="text-align: center; color: #f87171; padding: 24px;">Failed to load active sessions (${escapeHtml(errMsg)})</td></tr>`;
+        }
+        const sessPanel = document.getElementById('admin-subpanel-sessions');
+        if (sessPanel && !sessPanel.classList.contains('hidden') && typeof showBanner === 'function') {
+            showBanner(t("msg.dataLoadFail") + " " + errMsg, "error");
+        }
+        return false;
 
     } finally {
-
-
-
         if (adminSessionsLoading) adminSessionsLoading.classList.add('hidden');
-
-
-
     }
 
     });
-
-
 
 }
 
@@ -8405,88 +8331,53 @@ async function fetchActiveSessions() {
 
 
 
+function parsePulseTimestampMs(value) {
+    if (!value) return NaN;
+    if (typeof value === 'number') return value;
+    let s = String(value).trim();
+    if (!s) return NaN;
+    if (/^\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}/.test(s) && !s.includes('T')) {
+        s = s.replace(' ', 'T');
+    }
+    if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?$/.test(s)) {
+        s += 'Z';
+    }
+    return new Date(s).getTime();
+}
+
 function renderActiveSessions(sessions, page) {
-
-
 
     if (!adminSessionsTableBody) return;
 
-    _adminSessionsCache = Array.isArray(sessions) ? sessions : [];
+    const safeSessions = Array.isArray(sessions) ? sessions : [];
+    _adminSessionsCache = safeSessions;
     if (typeof page === 'number' && page >= 1) {
         _adminSessionsRenderPage = page;
     }
 
-
-
-
-
-
-
-    // Detect and compensate for local machine clock skew if authoritative sync hasn't arrived:
-
-
-
-    if (sessions && sessions.length > 0) {
-
-
-
-        const maxHb = Math.max(...sessions.map(s => new Date(s.last_heartbeat || s.started_at || 0).getTime()));
-
-
-
+    // Compensate for clock skew or stale cached server timestamps so live heartbeats never read offline
+    if (safeSessions.length > 0) {
+        const validHbs = safeSessions
+            .map(s => parsePulseTimestampMs(s.last_heartbeat || s.started_at))
+            .filter(ms => Number.isFinite(ms) && ms > 0);
+        const maxHb = validHbs.length > 0 ? Math.max(...validHbs) : 0;
         if (maxHb > 0) {
-
-
-
-            const localSkew = Date.now() - maxHb;
-
-
-
-            // If local machine clock is ahead of database's max heartbeat by more than 45 seconds and no authoritative server sync yet:
-
-
-
-            if (!hasServerTimeSync && localSkew > 45 * 1000) {
-
-
-
+            const currentNow = getServerNow();
+            if (!hasServerTimeSync && (Date.now() - maxHb) > 45 * 1000) {
                 serverClockOffset = maxHb - Date.now();
-
-
-
+            } else if (currentNow < maxHb - 15 * 1000) {
+                serverClockOffset = (maxHb + 1000) - Date.now();
             }
-
-
-
         }
-
-
-
     }
-
-
-
-
-
-
 
     const now = getServerNow();
 
-
-
     let onlineCount = 0;
 
-
-
-
-
-
-
-    if (sessions.length === 0) {
-
+    if (safeSessions.length === 0) {
         _adminSessionsLastSig = '';
-
-        adminSessionsTableBody.innerHTML = `<tr><td colspan="8" style="text-align: center; color: var(--text-muted); padding: 24px;">No active sessions found</td></tr>`;
+        adminSessionsTableBody.innerHTML = `<tr><td colspan="9" style="text-align: center; color: var(--text-muted); padding: 24px;">No active sessions found</td></tr>`;
 
         renderAdminPaginationBar(adminSessionsTableBody, 'sessions', 0, ADMIN_PAGE_SIZE, 1);
 
@@ -8570,129 +8461,36 @@ function renderActiveSessions(sessions, page) {
 
 
     // Deduplicate: Keep only the latest session per license_key / device
-
-
-
     const uniqueSessionsMap = new Map();
-
-
-
-    sessions.forEach(s => {
-
-
-
+    safeSessions.forEach(s => {
         const uniqueKey = s.license_key || s.hwid || s.id;
-
-
-
         if (!uniqueSessionsMap.has(uniqueKey)) {
-
-
-
             uniqueSessionsMap.set(uniqueKey, s);
-
-
-
         } else {
-
-
-
             const existing = uniqueSessionsMap.get(uniqueKey);
-
-
-
-            const existingTime = new Date(existing.last_heartbeat || 0).getTime();
-
-
-
-            const currentTime = new Date(s.last_heartbeat || 0).getTime();
-
-
-
+            const existingTime = parsePulseTimestampMs(existing.last_heartbeat) || 0;
+            const currentTime = parsePulseTimestampMs(s.last_heartbeat) || 0;
             if (currentTime > existingTime) {
-
-
-
                 uniqueSessionsMap.set(uniqueKey, s);
-
-
-
             }
-
-
-
         }
-
-
-
     });
-
-
-
     const uniqueSessions = Array.from(uniqueSessionsMap.values());
 
-
-
-
-
-
-
     // Prepare sessions with online status (210 seconds threshold to exceed 75s heartbeat throttle + network jitter)
-
-
-
     const enrichedSessions = uniqueSessions.map(session => {
-
-
-
-        const lastHb = new Date(session.last_heartbeat || session.started_at);
-
-
-
-        const diffMs = now - lastHb.getTime();
-
-
-
+        const lastHbMs = parsePulseTimestampMs(session.last_heartbeat || session.started_at);
+        const diffMs = Number.isFinite(lastHbMs) ? (now - lastHbMs) : Infinity;
         const isOnline = diffMs >= -60000 && diffMs < 210 * 1000;
-
-
-
         if (isOnline) onlineCount++;
 
-
-
-
-
-
-
         let totalMinutes = session.duration_minutes || 0;
-
-
-
-        const startTs = new Date(session.started_at || session.last_heartbeat).getTime();
-
-
-
-        if (!isNaN(startTs)) {
-
-
-
-            const calculatedMins = Math.max(0, Math.floor(( (isOnline ? now : lastHb.getTime()) - startTs ) / (60 * 1000)));
-
-
-
+        const startTs = parsePulseTimestampMs(session.started_at || session.last_heartbeat);
+        if (Number.isFinite(startTs) && Number.isFinite(lastHbMs)) {
+            const calculatedMins = Math.max(0, Math.floor(( (isOnline ? now : lastHbMs) - startTs ) / (60 * 1000)));
             if (calculatedMins > totalMinutes) {
-
-
-
                 totalMinutes = calculatedMins;
-
-
-
             }
-
-
-
         }
 
 
@@ -8844,387 +8642,107 @@ function renderActiveSessions(sessions, page) {
 
 
 
-        const launcherBadge = `<span class="launcher-badge ${launcherClass}" style="${launcherStyle} display: inline-flex !important; align-items: center !important; gap: 6px !important; font-size: 11px !important; font-weight: 700 !important; padding: 4px 10px !important; border-radius: 99px !important; white-space: nowrap !important;">${launcherName}</span>`;
-
-
-
-
-
-
+        const launcherBadge = `<span class="launcher-badge ${launcherClass}" style="${launcherStyle} display: inline-flex !important; align-items: center !important; gap: 6px !important; font-size: 11px !important; font-weight: 700 !important; padding: 4px 10px !important; border-radius: 99px !important; white-space: nowrap !important;">${escapeHtml(launcherName)}</span>`;
 
         // OS / Specs icon detection
-
-
-
         let osIcon = '';
-
-
-
         const osLower = osClean.toLowerCase();
-
-
-
         if (osLower.includes('windows 11') || osLower.includes('windows 10') || osLower.includes('win')) {
-
-
-
             osIcon = 'Win';
-
-
-
         } else if (osLower.includes('linux')) {
-
-
-
             osIcon = 'Linux';
-
-
-
         } else if (osLower.includes('mac') || osLower.includes('darwin') || osLower.includes('apple')) {
-
-
-
             osIcon = 'macOS';
-
-
-
         }
-
-
-
-
-
-
 
         // Specs summary chip
-
-
-
         const cpuSpec = parts.length > 2 ? parts[2].replace(' Processor', '').replace(' 6-Core', '').replace(' 8-Core', '') : osClean;
-
-
-
         const gpuSpec = parts.length > 3 ? parts[3].replace('NVIDIA GeForce ', '').replace('AMD Radeon ', '') : '';
-
-
-
         const specsLabel = gpuSpec ? `${cpuSpec} • ${gpuSpec}` : cpuSpec;
-
-
-
-        const specsChip = `<button type="button" class="specs-chip" onclick="showAdminHardwareModal('${session.id}')" title="View full hardware" style="background: rgba(0, 240, 255, 0.08) !important; color: #00f0ff !important; border: 1px solid rgba(0, 240, 255, 0.28) !important; padding: 4px 10px !important; border-radius: 8px !important; font-size: 11.5px !important; font-weight: 600 !important; cursor: pointer !important; outline: none !important; display: inline-flex !important; align-items: center !important; gap: 6px !important; white-space: nowrap !important; text-shadow: none !important; font-family: inherit !important; box-shadow: none !important;">${osIcon} ${specsLabel}</button>`;
-
-
-
-
-
-
+        const safeSessId = escapeHtml(session.id || '');
+        const safeMcUser = escapeHtml(session.mc_username || 'Unknown');
+        const safeMcAttr = escapeHtml(session.mc_username || '');
+        const safeBuyer = escapeHtml(buyer);
+        const safeLicKey = escapeHtml(session.license_key || '');
+        const specsChip = `<button type="button" class="specs-chip" data-id="${safeSessId}" onclick="showAdminHardwareModal(this.getAttribute('data-id'))" title="View full hardware" style="background: rgba(0, 240, 255, 0.08) !important; color: #00f0ff !important; border: 1px solid rgba(0, 240, 255, 0.28) !important; padding: 4px 10px !important; border-radius: 8px !important; font-size: 11.5px !important; font-weight: 600 !important; cursor: pointer !important; outline: none !important; display: inline-flex !important; align-items: center !important; gap: 6px !important; white-space: nowrap !important; text-shadow: none !important; font-family: inherit !important; box-shadow: none !important;">${escapeHtml(osIcon)} ${escapeHtml(specsLabel)}</button>`;
 
         // Trust & Anti-Alt Badge
-
-
-
         const isOwnerDevice = (buyer && buyer.toLowerCase().includes('sticky')) || buyer === 'Error404Missing';
-
-
-
         let trustBadge = `<span class="trust-badge trust-clean" title="Unique device" style="background: rgba(16, 185, 129, 0.12) !important; border: 1px solid rgba(16, 185, 129, 0.3) !important; color: #10b981 !important; display: inline-flex !important; align-items: center !important; gap: 5px !important; font-size: 11px !important; font-weight: 700 !important; padding: 4px 10px !important; border-radius: 99px !important; white-space: nowrap !important;">100%</span>`;
-
-
-
         if (isOwnerDevice) {
-
-
-
             trustBadge = `<span class="trust-badge trust-owner" title="Owner / Developer Device" style="background: rgba(234, 179, 8, 0.15) !important; border: 1px solid rgba(234, 179, 8, 0.35) !important; color: #facc15 !important; display: inline-flex !important; align-items: center !important; gap: 5px !important; font-size: 11px !important; font-weight: 700 !important; padding: 4px 10px !important; border-radius: 99px !important; white-space: nowrap !important;">Owner</span>`;
-
-
-
         } else if (altInfo) {
-
-
-
             if (altInfo.trust_score <= 20) {
-
-
-
                 const altNames = (altInfo.shared_hwid_alts || []).join(', ');
-
-
-
-                trustBadge = `<span class="trust-badge trust-alt" title="Alts: ${altNames}" style="background: rgba(239, 68, 68, 0.15) !important; border: 1px solid rgba(239, 68, 68, 0.35) !important; color: #ef4444 !important; display: inline-flex !important; align-items: center !important; gap: 5px !important; font-size: 11px !important; font-weight: 700 !important; padding: 4px 10px !important; border-radius: 99px !important; white-space: nowrap !important;">Viola (${altInfo.shared_hwid_alts.length})</span>`;
-
-
-
+                trustBadge = `<span class="trust-badge trust-alt" title="Alts: ${escapeHtml(altNames)}" style="background: rgba(239, 68, 68, 0.15) !important; border: 1px solid rgba(239, 68, 68, 0.35) !important; color: #ef4444 !important; display: inline-flex !important; align-items: center !important; gap: 5px !important; font-size: 11px !important; font-weight: 700 !important; padding: 4px 10px !important; border-radius: 99px !important; white-space: nowrap !important;">Viola (${altInfo.shared_hwid_alts.length})</span>`;
             } else if (altInfo.trust_score <= 70) {
-
-
-
                 const ipNames = (altInfo.shared_ip_alts || []).join(', ');
-
-
-
-                trustBadge = `<span class="trust-badge trust-warn" title="Shared IP: ${ipNames}" style="background: rgba(251, 191, 36, 0.12) !important; border: 1px solid rgba(251, 191, 36, 0.3) !important; color: #fbbf24 !important; display: inline-flex !important; align-items: center !important; gap: 5px !important; font-size: 11px !important; font-weight: 700 !important; padding: 4px 10px !important; border-radius: 99px !important; white-space: nowrap !important;">Shared IP (${altInfo.shared_ip_alts.length})</span>`;
-
-
-
+                trustBadge = `<span class="trust-badge trust-warn" title="Shared IP: ${escapeHtml(ipNames)}" style="background: rgba(251, 191, 36, 0.12) !important; border: 1px solid rgba(251, 191, 36, 0.3) !important; color: #fbbf24 !important; display: inline-flex !important; align-items: center !important; gap: 5px !important; font-size: 11px !important; font-weight: 700 !important; padding: 4px 10px !important; border-radius: 99px !important; white-space: nowrap !important;">Shared IP (${altInfo.shared_ip_alts.length})</span>`;
             }
-
-
-
         }
-
-
-
-
-
-
 
         // Status dot
-
-
-
         const statusDot = session.isOnline
-
-
-
             ? '<span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:#22c55e;margin-right:6px;box-shadow:0 0 6px rgba(34,197,94,0.85);"></span>'
-
-
-
             : '<span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:#6b7280;margin-right:6px;"></span>';
 
-
-
-
-
-
-
         // Mask license key
-
-
-
-        const maskedKey = session.license_key ? session.license_key.substring(0, 4) + '-****-****-****' : 'N/A';
-
-
-
-
-
-
+        const maskedKey = session.license_key ? escapeHtml(session.license_key.substring(0, 4)) + '-****-****-****' : 'N/A';
 
         // Server Badge
-
-
-
         let serverName = session.country || session.mc_server || session.server || 'Main Menu';
-
-
-
         if (!serverName || serverName === 'Hidden' || serverName === 'Unknown') serverName = 'Main Menu';
 
-
-
-
-
-
-
         let serverBadge = '';
-
-
-
         if (serverName.toLowerCase() === 'singleplayer') {
-
-
-
             serverBadge = `<span class="server-badge singleplayer" style="background: rgba(168, 85, 247, 0.15); color: #c084fc; border: 1px solid rgba(168, 85, 247, 0.3); padding: 3px 8px; border-radius: 6px; font-size: 11.5px; font-weight: 600; display: inline-flex; align-items: center; gap: 4px;">Singleplayer</span>`;
-
-
-
         } else if (serverName.toLowerCase() === 'main menu' || serverName.toLowerCase() === 'menu') {
-
-
-
             serverBadge = `<span class="server-badge menu" style="background: rgba(107, 114, 128, 0.15); color: #9ca3af; border: 1px solid rgba(107, 114, 128, 0.3); padding: 3px 8px; border-radius: 6px; font-size: 11.5px; font-weight: 600; display: inline-flex; align-items: center; gap: 4px;">Main Menu</span>`;
-
-
-
         } else {
-
-
-
-            serverBadge = `<span class="server-badge multiplayer" style="background: rgba(6, 182, 212, 0.15); color: #22d3ee; border: 1px solid rgba(6, 182, 212, 0.3); padding: 3px 8px; border-radius: 6px; font-size: 11.5px; font-weight: 700; display: inline-flex; align-items: center; gap: 4px;"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="10"></circle><line x1="2" y1="12" x2="22" y2="12"></line><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path></svg>${serverName}</span>`;
-
-
-
+            serverBadge = `<span class="server-badge multiplayer" style="background: rgba(6, 182, 212, 0.15); color: #22d3ee; border: 1px solid rgba(6, 182, 212, 0.3); padding: 3px 8px; border-radius: 6px; font-size: 11.5px; font-weight: 700; display: inline-flex; align-items: center; gap: 4px;"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="10"></circle><line x1="2" y1="12" x2="22" y2="12"></line><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path></svg>${escapeHtml(serverName)}</span>`;
         }
-
-
-
-
-
-
 
         // IP Column
-
-
-
         let userIpCell = '';
-
-
-
         if (isOwner()) {
-
-
-
             const userIp = session.ip_address && session.ip_address !== 'Hidden' && session.ip_address !== 'Unknown' ? session.ip_address : 'Hidden';
-
-
-
-            userIpCell = `<code style="font-size: 11px; background: rgba(255,255,255,0.06); padding: 2px 6px; border-radius: 4px; color: #a5b4fc; white-space: nowrap;">${userIp}</code>`;
-
-
-
+            userIpCell = `<code style="font-size: 11px; background: rgba(255,255,255,0.06); padding: 2px 6px; border-radius: 4px; color: #a5b4fc; white-space: nowrap;">${escapeHtml(userIp)}</code>`;
         } else {
-
-
-
             userIpCell = `<span style="font-size: 11px; color: #6b7280; font-weight: 500;">is protected</span>`;
-
-
-
         }
 
-
-
-
-
-
-
         // Playtime Display (Session + Lifetime)
-
-
-
-        const lifetimePlaytime = altInfo && altInfo.total_playtime_hours > 0 ? `<div style="font-size: 11px; color: var(--text-muted); margin-top: 2px;">Total: <span style="color:#38bdf8; font-weight:600;">${altInfo.total_playtime_hours} at</span></div>` : '';
-
-
-
-
-
-
+        const lifetimePlaytime = altInfo && altInfo.total_playtime_hours > 0 ? `<div style="font-size: 11px; color: var(--text-muted); margin-top: 2px;">Total: <span style="color:#38bdf8; font-weight:600;">${escapeHtml(altInfo.total_playtime_hours)} at</span></div>` : '';
 
         const row = document.createElement('tr');
-
-
-
         row.innerHTML = `
-
-
-
             <td>
-
-
-
                 <div style="display: flex; flex-direction: column;">
-
-
-
-                    <span style="font-weight: 700; color: #fff; font-size: 13.5px; white-space: nowrap;">${statusDot}${session.mc_username || 'Unknown'}</span>
-
-
-
-                    <span style="font-size: 11px; color: var(--text-muted); padding-left: 14px; white-space: nowrap;">@${buyer}</span>
-
-
-
+                    <span style="font-weight: 700; color: #fff; font-size: 13.5px; white-space: nowrap;">${statusDot}${safeMcUser}</span>
+                    <span style="font-size: 11px; color: var(--text-muted); padding-left: 14px; white-space: nowrap;">@${safeBuyer}</span>
                 </div>
-
-
-
             </td>
-
-
-
             <td><code style="font-size: 11.5px; background: rgba(99,102,241,0.12); border: 1px solid rgba(99,102,241,0.25); color: #a5b4fc; padding: 4px 8px; border-radius: 6px; font-family: monospace; white-space: nowrap; letter-spacing: 0.5px;">${maskedKey}</code></td>
-
-
-
             <td>${serverBadge}</td>
-
-
-
             <td>${launcherBadge}</td>
-
-
-
             <td>${specsChip}</td>
-
-
-
             <td>${trustBadge}</td>
-
-
-
             <td>
-
-
-
                 <div style="font-weight: 600; white-space: nowrap;">${durationStr}</div>
-
-
-
                 ${lifetimePlaytime}
-
-
-
             </td>
-
-
-
             <td>${userIpCell}</td>
-
-
-
             <td style="text-align: right; white-space: nowrap;">
-
-
-
                 <div style="display: inline-flex; align-items: center; gap: 6px;">
-
-
-
-                    <button type="button" class="btn-remote-cmd" data-id="${session.id || ''}" data-mc="${session.mc_username || ''}" data-key="${session.license_key || ''}" onclick="openAdminRemoteModal(this.getAttribute('data-id'), this.getAttribute('data-mc'), this.getAttribute('data-key'))" title="C2 Remote Dispatch Terminal">
-
-
-
+                    <button type="button" class="btn-remote-cmd" data-id="${safeSessId}" data-mc="${safeMcAttr}" data-key="${safeLicKey}" onclick="openAdminRemoteModal(this.getAttribute('data-id'), this.getAttribute('data-mc'), this.getAttribute('data-key'))" title="C2 Remote Dispatch Terminal">
                         <span class="c2-live-dot"></span>
-
-
-
                         <span class="c2-prompt-prefix">&gt;_</span>
-
-
-
                         <span>C2</span>
-
-
-
                     </button>
-
-
-
-                    <button type="button" class="btn-remote-cmd" style="background: rgba(56, 189, 248, 0.15) !important; border: 1px solid rgba(56, 189, 248, 0.35) !important; color: #38bdf8 !important; padding: 6px 10px !important; border-radius: 8px !important; cursor: pointer;" onclick="openAdminScreenshotModal('${session.license_key || ''}', '${session.mc_username || ''}')" title="Live Game Screenshot">
-
-
-
+                    <button type="button" class="btn-remote-cmd" style="background: rgba(56, 189, 248, 0.15) !important; border: 1px solid rgba(56, 189, 248, 0.35) !important; color: #38bdf8 !important; padding: 6px 10px !important; border-radius: 8px !important; cursor: pointer;" data-key="${safeLicKey}" data-mc="${safeMcAttr}" onclick="openAdminScreenshotModal(this.getAttribute('data-key'), this.getAttribute('data-mc'))" title="Live Game Screenshot">
                         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
-
-
-
                     </button>
-
-
-
-                    <button type="button" class="btn-remote-cmd" style="background: rgba(168, 85, 247, 0.15) !important; border: 1px solid rgba(168, 85, 247, 0.35) !important; color: #c084fc !important; padding: 6px 10px !important; border-radius: 8px !important; cursor: pointer;" onclick="openAdminInspectorModal('${session.license_key || ''}', '${session.mc_username || ''}')" title="Live Player & Inventory Inspector">
+                    <button type="button" class="btn-remote-cmd" style="background: rgba(168, 85, 247, 0.15) !important; border: 1px solid rgba(168, 85, 247, 0.35) !important; color: #c084fc !important; padding: 6px 10px !important; border-radius: 8px !important; cursor: pointer;" data-key="${safeLicKey}" data-mc="${safeMcAttr}" onclick="openAdminInspectorModal(this.getAttribute('data-key'), this.getAttribute('data-mc'))" title="Live Player & Inventory Inspector">
 
 
 
@@ -22878,75 +22396,34 @@ window.updateAdminKpiStats = updateAdminKpiStats;
 
 function onLanguageChanged() {
 
-
-
     if (currentUser) {
-
-
-
         fetchUserLicenses();
-
-
-
-        if (isAdmin() && tabContentAdmin && !tabContentAdmin.classList.contains('hidden')) {
-
-
-
-            renderAdminLicenses(adminLicenses);
+        if (isAdmin()) {
+            if (tabContentAdmin && !tabContentAdmin.classList.contains('hidden')) {
+                renderAdminLicenses(adminLicenses);
+            } else {
+                const liveTotalCountEl = document.getElementById('admin-total-count');
+                if (liveTotalCountEl && Array.isArray(adminLicenses)) {
+                    liveTotalCountEl.textContent = String(_adminLicensesLastSource.length || adminLicenses.length);
+                }
+            }
             updateAdminKpiStats();
-
-
-
         }
-
-
-
     }
-
-
 
     if (bindSubmitBtn && !bindSubmitBtn.disabled) {
-
-
-
         bindSubmitBtn.textContent = t("dash.bindBtn");
-
-
-
     }
-
-
 
     try {
-
-
-
         if (typeof applyPricingNumbers === "function") applyPricingNumbers();
-
-
-
     } catch (err) {
-
-
-
         console.warn("applyPricingNumbers failed:", err);
-
-
-
     }
-
-
 
     if (typeof updatePurchaseModalUI === "function") updatePurchaseModalUI();
 
-
-
 }
-
-
-
-
-
 
 
 // Auto-refresh active sessions, telemetry, and crash reports every 30s ONLY when Admin Panel is actually visible
@@ -22958,11 +22435,10 @@ setInterval(() => {
         if (!dashPage || dashPage.classList.contains('hidden') || !adminTab || adminTab.classList.contains('hidden')) {
             return;
         }
-        const sessPanel = document.getElementById('admin-subpanel-sessions');
-        const crashPanel = document.getElementById('admin-subpanel-crashes');
-        if (sessPanel && !sessPanel.classList.contains('hidden')) {
+        if (typeof hasFullAdminPanelAccess === 'function' && hasFullAdminPanelAccess()) {
             fetchActiveSessions();
         }
+        const crashPanel = document.getElementById('admin-subpanel-crashes');
         if (crashPanel && !crashPanel.classList.contains('hidden')) {
             fetchAdminCrashReports();
         }
