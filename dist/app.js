@@ -8249,7 +8249,7 @@ async function fetchActiveSessions() {
             await ensureFreshSession();
         } catch (_) {}
 
-        const sessUrl = `${supabaseUrl}/rest/v1/client_sessions?select=id,license_key,mc_username,hwid,ip_address,country,os_name,started_at,last_heartbeat,duration_minutes&order=last_heartbeat.desc&limit=100`;
+        const sessUrl = `${supabaseUrl}/rest/v1/client_sessions?select=id,license_key,mc_username,hwid,ip_address,country,os_name,telemetry,started_at,last_heartbeat,duration_minutes&order=last_heartbeat.desc&limit=100`;
         const makeSessFetch = () => fetch(sessUrl, {
             headers: {
                 "apikey": supabaseKey,
@@ -8602,45 +8602,13 @@ function renderActiveSessions(sessions, page) {
 
 
 
-        // Parse launcher and hardware specs from os_name
-
-
-
-        const osField = session.os_name || 'Windows (Standard)';
-
-
-
-        const parts = osField.split(' | ');
-
-
-
-        const osClean = parts[0] || 'Windows';
-
-
-
-        const launcherName = parts.length > 1 ? parts[1] : 'Fabric';
-
-
-
-        
-
-
-
+        // Parse launcher and hardware specs from os_name + telemetry (stripping cape sync tags)
+        const hw = parseSessionHardware(session);
+        const osClean = hw.osName;
+        const launcherName = hw.launcher;
         let launcherClass = 'launcher-badge-clean';
-
-
-
         let launcherIcon = '';
-
-
-
         let launcherStyle = 'background: rgba(255, 255, 255, 0.05) !important; border: 1px solid rgba(255, 255, 255, 0.12) !important; color: #f4f4f5 !important;';
-
-
-
-
-
-
 
         const launcherBadge = `<span class="launcher-badge ${launcherClass}" style="${launcherStyle} display: inline-flex !important; align-items: center !important; gap: 6px !important; font-size: 11px !important; font-weight: 700 !important; padding: 4px 10px !important; border-radius: 99px !important; white-space: nowrap !important;">${escapeHtml(launcherName)}</span>`;
 
@@ -8656,9 +8624,9 @@ function renderActiveSessions(sessions, page) {
         }
 
         // Specs summary chip
-        const cpuSpec = parts.length > 2 ? parts[2].replace(' Processor', '').replace(' 6-Core', '').replace(' 8-Core', '') : osClean;
-        const gpuSpec = parts.length > 3 ? parts[3].replace('NVIDIA GeForce ', '').replace('AMD Radeon ', '') : '';
-        const specsLabel = gpuSpec ? `${cpuSpec} • ${gpuSpec}` : cpuSpec;
+        const cpuSpec = hw.cpu !== 'N/A' ? hw.cpu.replace(' Processor', '').replace(' 6-Core', '').replace(' 8-Core', '') : osClean;
+        const gpuSpec = hw.gpu !== 'N/A' ? hw.gpu.replace('NVIDIA GeForce ', '').replace('AMD Radeon ', '') : '';
+        const specsLabel = gpuSpec ? `${cpuSpec} • ${gpuSpec}` : (hw.ram !== 'N/A' ? `${cpuSpec} • ${hw.ram}` : cpuSpec);
         const safeSessId = escapeHtml(session.id || '');
         const safeMcUser = escapeHtml(session.mc_username || 'Unknown');
         const safeMcAttr = escapeHtml(session.mc_username || '');
@@ -8814,75 +8782,54 @@ function renderActiveSessions(sessions, page) {
 
 
 
+function parseSessionHardware(session) {
+    const osField = (session && session.os_name) ? String(session.os_name) : 'Windows (Standard)';
+    const parts = osField
+        .split(' | ')
+        .map(p => p.trim())
+        .filter(p => p && !/^pulse\|cape:/i.test(p) && !/^cape:/i.test(p));
+
+    let telem = {};
+    if (session && session.telemetry) {
+        if (typeof session.telemetry === 'string') {
+            try { telem = JSON.parse(session.telemetry) || {}; } catch (_) { telem = {}; }
+        } else if (typeof session.telemetry === 'object') {
+            telem = session.telemetry;
+        }
+    }
+
+    const osName = telem.os || parts[0] || 'Windows';
+    const launcher = telem.launcher || (parts.length > 1 ? parts[1] : '') || 'Official / Fabric';
+    const cpu = telem.cpu || (parts.length > 2 ? parts[2] : '') || session?.cpu_name || 'N/A';
+    const gpu = telem.gpu || (parts.length > 3 ? parts[3] : '') || session?.gpu_name || 'N/A';
+    const ramMb = Number(telem.ram_mb || session?.ram_mb || 0);
+    const ram = (parts.length > 4 ? parts[4] : '') || (ramMb > 0 ? `${(ramMb / 1024).toFixed(1)}GB RAM` : 'N/A');
+    const javaVer = telem.java || telem.java_ver || '';
+    const mcVer = telem.mc_version || telem.mcv || '';
+    const fabricVer = telem.fabric_ver || telem.fv || '';
+    const cores = telem.cores || telem.cpu_cores || '';
+    const vm = telem.vm || '';
+
+    return { osName, launcher, cpu, gpu, ram, javaVer, mcVer, fabricVer, cores, vm };
+}
+
 function showAdminHardwareModal(sessionId) {
-
-
-
     const session = (window.lastFetchedSessions || []).find(s => s.id === sessionId);
-
-
-
     if (!session) return;
 
-
-
-
-
-
-
     const modal = document.getElementById('admin-hardware-modal');
-
-
-
     if (!modal) return;
 
-
-
-
-
-
-
     const lic = (adminLicenses || []).find(l => l.license_key === session.license_key);
-
-
-
     const { buyer } = lic ? parseLicenseNote(lic.note) : { buyer: session.mc_username || 'Unknown' };
-
-
-
     const altInfo = adminAltsData ? adminAltsData[buyer] : null;
 
-
-
-
-
-
-
-    const osField = session.os_name || 'Windows (Standard)';
-
-
-
-    const parts = osField.split(' | ');
-
-
-
-    const osName = parts[0] || 'Windows';
-
-
-
-    const launcher = parts.length > 1 ? parts[1] : 'Official / Fabric';
-
-
-
-    const cpu = parts.length > 2 ? parts[2] : (session.cpu_name || 'N/A');
-
-
-
-    const gpu = parts.length > 3 ? parts[3] : (session.gpu_name || 'N/A');
-
-
-
-    const ram = parts.length > 4 ? parts[4] : (session.ram_mb ? (Math.round(session.ram_mb / 1024) + 'GB RAM') : 'N/A');
+    const hw = parseSessionHardware(session);
+    const osName = [hw.osName, hw.javaVer ? `Java ${hw.javaVer}` : '', hw.mcVer ? `MC ${hw.mcVer}` : '', hw.vm ? `VM: ${hw.vm}` : ''].filter(Boolean).join(' • ');
+    const launcher = hw.launcher;
+    const cpu = hw.cores && hw.cpu !== 'N/A' && !hw.cpu.includes('Core') ? `${hw.cpu} (${hw.cores}T)` : hw.cpu;
+    const gpu = hw.gpu;
+    const ram = hw.ram;
 
 
 
