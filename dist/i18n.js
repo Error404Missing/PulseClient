@@ -156,6 +156,8 @@
       "faq.a2": "When you launch Minecraft with the mod, a special dark window will ask for your key. Enter it there and click Activate!",
       "faq.q3": "Can I use my key on multiple computers?",
       "faq.a3": "To prevent key sharing, each key binds to the first computer's HWID it activates on. You can reset HWID by contacting support on our Discord server.",
+      "faq.q4": "Which operating systems does PulseClient run on?",
+      "faq.a4": "PulseClient runs on Windows 10 / 11, Linux, and macOS (Apple Silicon & Intel). Any desktop OS running Minecraft with Fabric 1.21.11 and Java 21 is supported.",
       "admin.genTitle": "Generate License Key",
       "admin.buyerLabel": "Buyer's Discord User",
       "admin.selectUser": "Select user...",
@@ -247,7 +249,7 @@
       "footer.discord": "Discord Server",
       "footer.dashboard": "Dashboard",
       "footer.buildline": "v1.05 · Fabric 1.21.11",
-      "footer.platform": "Windows 10 / 11",
+      "footer.platform": "Windows 10 / 11, Linux & macOS",
       "footer.tagline": "BUILT FOR THE GRIND",
       "msg.refCodeInvalid": "Invalid code format. The code must be exactly 7 alphanumeric characters.",
       "msg.refCodeSelf": "You cannot use your own referral code.",
@@ -387,7 +389,7 @@
     "footer.discord": "Discord server",
     "footer.dashboard": "Dashboard",
     "footer.buildline": "v1.05 · Fabric 1.21.11",
-    "footer.platform": "Windows 10 / 11",
+    "footer.platform": "Windows 10 / 11, Linux & macOS",
     "footer.tagline": "BUILT FOR THE GRIND",
     "authGate.badge": "Authentication required",
     "authGate.title": "Sign in with Discord",
@@ -407,6 +409,8 @@
     "faq.a2": "When you launch Minecraft with the mod installed, an activation window appears. Paste your key and press Activate.",
     "faq.q3": "Can I use one key on more than one PC?",
     "faq.a3": "Each key is bound to the HWID of the first device that activates it. Ask support for a free reset.",
+    "faq.q4": "Which operating systems does PulseClient run on?",
+    "faq.a4": "PulseClient runs on Windows 10 / 11, Linux, and macOS (Apple Silicon & Intel). Any desktop OS running Minecraft with Fabric 1.21.11 and Java 21 is supported.",
     "status.active": "Active",
     "status.lifetime": "Lifetime",
     "status.expired": "Expired",
@@ -556,7 +560,8 @@
   const FAQ_BINDINGS = [
     ["faq.q1", "faq.a1"],
     ["faq.q2", "faq.a2"],
-    ["faq.q3", "faq.a3"]
+    ["faq.q3", "faq.a3"],
+    ["faq.q4", "faq.a4"]
   ];
 
   function applyFaqItems() {

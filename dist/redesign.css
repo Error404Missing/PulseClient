@@ -652,6 +652,7 @@ img {
 }
 
 .px-hero-meta svg {
+  flex: 0 0 auto;
   color: var(--px-mint);
 }
 
@@ -1442,6 +1443,7 @@ img {
 }
 
 .px-setup-foot svg {
+  flex: 0 0 auto;
   color: var(--px-mint);
 }
 
@@ -1563,6 +1565,7 @@ img {
 }
 
 .px-free-notes svg {
+  flex: 0 0 auto;
   color: var(--px-mint);
 }
 
